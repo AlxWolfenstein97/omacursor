@@ -213,6 +213,33 @@ assert not (tmp / "copy-dst" / "linkdir" / "secret").exists()
 mod._copy_tree_nofollow(copy_src / "cursors", tmp / "copy-dst2", uid)
 assert (tmp / "copy-dst2" / "left_ptr").read_bytes() == b"Xcur"
 assert (tmp / "copy-dst2" / "alias").is_symlink()
+
+# A full copy must stop at the byte budget or the deadline instead of filling
+# staging or running forever (HANCORE-linux #14120).
+budget_src = tmp / "budget-src"
+(budget_src / "cursors").mkdir(parents=True)
+(budget_src / "cursors" / "left_ptr").write_bytes(b"Xcur" * 1024)
+orig_budget = mod.SYNC_COPY_MAX_BYTES
+mod.SYNC_COPY_MAX_BYTES = 1024
+try:
+    mod._copy_tree_nofollow(budget_src / "cursors", tmp / "budget-dst", uid)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("accepted a cursor tree over the byte budget")
+finally:
+    mod.SYNC_COPY_MAX_BYTES = orig_budget
+
+orig_deadline = mod.SYNC_COPY_DEADLINE
+mod.SYNC_COPY_DEADLINE = -1
+try:
+    mod._copy_tree_nofollow(copy_src / "cursors", tmp / "deadline-dst", uid)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("accepted a cursor copy past its deadline")
+finally:
+    mod.SYNC_COPY_DEADLINE = orig_deadline
 print("ok")
 PY
 then

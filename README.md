@@ -254,7 +254,9 @@ pre-existing greeter `cursors` tree and `index.theme` are kept at
 `cursors.omacursor-prebak` / `index.theme.omacursor-bak` and put back on
 revert; later user replacements are kept under timestamped names. Sync also
 resets the greeter's `.icons` / `default` parent ownership to root, so an
-older install cannot leave a greeter-writable parent behind.
+older install cannot leave a greeter-writable parent behind. Each privileged
+copy is capped at 64 MiB and 30 seconds, so an oversized theme cannot fill the
+staging filesystem or keep the sync running indefinitely.
 
 Theme-set hooks are ownership-marked (`# omacursor:managed-hook v1`). A
 same-named hook from another project is never mistaken for ours: the installer

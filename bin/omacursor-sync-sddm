@@ -13,6 +13,7 @@ import os
 import posixpath
 import pwd
 import shutil
+import signal
 import stat
 import sys
 import tempfile
@@ -46,6 +47,12 @@ LIBDIR = Path("/usr/local/lib/omacursor")
 COMPOSITOR = LIBDIR / "sddm-compositor"
 HYPR_CFG = Path("/etc/sddm/omacursor-hyprland.lua")
 LOG = Path("/var/log/omacursor-sddm.log")
+
+# A privileged copy stages a user-controlled tree under /tmp. Adwaita's stock
+# cursors are about 12 MiB, so 64 MiB leaves room for larger recolors while
+# still bounding disk use; 30 s is far longer than any normal copy needs.
+SYNC_COPY_MAX_BYTES = 64 * 1024 * 1024
+SYNC_COPY_DEADLINE = 30.0
 
 HYPR_LUA = """\
 -- Managed by OmaCursor. Based on Omarchy's /usr/share/sddm/hyprland.lua.
@@ -214,6 +221,34 @@ def _safe_relative_link(rel: str, target: str) -> bool:
     return resolved != ".." and not resolved.startswith("../")
 
 
+class _CopyBudget:
+    """Bound one privileged copy by total bytes and wall-clock time."""
+
+    def __init__(self, max_bytes: int, deadline_seconds: float) -> None:
+        self.max_bytes = max_bytes
+        self.deadline_seconds = deadline_seconds
+        self.remaining = max_bytes
+        self.deadline = time.monotonic() + deadline_seconds
+
+    def check(self) -> None:
+        if time.monotonic() >= self.deadline:
+            raise RuntimeError(
+                f"cursor copy exceeded its {self.deadline_seconds:g}s deadline"
+            )
+
+    def spend(self, amount: int) -> None:
+        self.check()
+        if amount > self.remaining:
+            raise RuntimeError(
+                f"cursor tree exceeds the {self.max_bytes}-byte staging budget"
+            )
+        self.remaining -= amount
+
+
+def _copy_timed_out(_signum: int, _frame: object) -> None:
+    raise RuntimeError("cursor copy exceeded its staging deadline")
+
+
 def _copy_tree_nofollow(src: Path, dst: Path, uid: int | None = None) -> None:
     """Copy a cursor tree without ever following a symlink.
 
@@ -223,22 +258,49 @@ def _copy_tree_nofollow(src: Path, dst: Path, uid: int | None = None) -> None:
     relative to an already-open directory with ``O_NOFOLLOW``; only regular
     files and safe relative symlinks are reproduced. With *uid* set, every entry
     must belong to the invoking user.
+
+    The copy is bounded in total bytes and wall time so an oversized theme
+    cannot fill the staging filesystem or keep the root helper running. The
+    monotonic check covers normal work; the real-time alarm also interrupts a
+    blocking read that would otherwise never return.
     """
-    src_fd = os.open(src, _O_DIR)
-    try:
-        os.mkdir(dst, 0o755)
-        dst_fd = os.open(dst, _O_DIR)
+    budget = _CopyBudget(SYNC_COPY_MAX_BYTES, SYNC_COPY_DEADLINE)
+    previous_handler = None
+    alarm_armed = False
+    if SYNC_COPY_DEADLINE > 0 and hasattr(signal, "setitimer"):
         try:
-            _copy_entries(src_fd, dst_fd, "", uid)
+            previous_handler = signal.signal(signal.SIGALRM, _copy_timed_out)
+            signal.setitimer(signal.ITIMER_REAL, SYNC_COPY_DEADLINE)
+            alarm_armed = True
+        except (OSError, ValueError):
+            if previous_handler is not None:
+                signal.signal(signal.SIGALRM, previous_handler)
+            previous_handler = None
+    try:
+        budget.check()
+        src_fd = os.open(src, _O_DIR)
+        try:
+            os.mkdir(dst, 0o755)
+            dst_fd = os.open(dst, _O_DIR)
+            try:
+                _copy_entries(src_fd, dst_fd, "", uid, budget)
+            finally:
+                os.close(dst_fd)
         finally:
-            os.close(dst_fd)
+            os.close(src_fd)
     finally:
-        os.close(src_fd)
+        if alarm_armed:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            if previous_handler is not None:
+                signal.signal(signal.SIGALRM, previous_handler)
 
 
-def _copy_entries(src_fd: int, dst_fd: int, rel: str, uid: int | None) -> None:
+def _copy_entries(
+    src_fd: int, dst_fd: int, rel: str, uid: int | None, budget: _CopyBudget
+) -> None:
     # os.scandir(fd) would take ownership of the descriptor; listdir does not.
     for name in os.listdir(src_fd):
+        budget.check()
         st = _entry_stat(src_fd, name)
         if st is None:
             continue  # entry vanished mid-copy; the published tree stays consistent
@@ -258,13 +320,13 @@ def _copy_entries(src_fd: int, dst_fd: int, rel: str, uid: int | None) -> None:
                 os.mkdir(name, 0o755, dir_fd=dst_fd)
                 child_dst = os.open(name, _O_DIR, dir_fd=dst_fd)
                 try:
-                    _copy_entries(child_src, child_dst, f"{rel}{name}/", uid)
+                    _copy_entries(child_src, child_dst, f"{rel}{name}/", uid, budget)
                 finally:
                     os.close(child_dst)
             finally:
                 os.close(child_src)
         elif stat.S_ISREG(st.st_mode):
-            _copy_regular(src_fd, dst_fd, name, st, rel, uid)
+            _copy_regular(src_fd, dst_fd, name, st, rel, uid, budget)
         else:
             raise RuntimeError(f"cursor tree has a special file: {rel}{name}")
 
@@ -276,7 +338,9 @@ def _copy_regular(
     expected: os.stat_result,
     rel: str,
     uid: int | None,
+    budget: _CopyBudget,
 ) -> None:
+    budget.check()
     in_fd = os.open(name, _O_RD, dir_fd=src_fd)
     try:
         opened = os.fstat(in_fd)
@@ -295,6 +359,7 @@ def _copy_regular(
                 chunk = os.read(in_fd, 1 << 20)
                 if not chunk:
                     break
+                budget.spend(len(chunk))
                 view = memoryview(chunk)
                 while view:
                     written = os.write(out_fd, view)
@@ -683,10 +748,16 @@ def _chown_tree(root: Path, uid: int, gid: int) -> None:
 
 def _stage_sddm_cursors(uid: int, gid: int) -> tuple[Path, Path]:
     staging = Path(tempfile.mkdtemp(prefix="omacursor-sddm-user-"))
-    tree = staging / "cursors"
-    _copy_tree_nofollow(SYSTEM_ICONS / "cursors", tree, None)
-    (tree / OWNED_MARKER).write_text("omacursor\n", encoding="utf-8")
-    _chown_tree(tree, uid, gid)
+    try:
+        tree = staging / "cursors"
+        _copy_tree_nofollow(SYSTEM_ICONS / "cursors", tree, None)
+        (tree / OWNED_MARKER).write_text("omacursor\n", encoding="utf-8")
+        _chown_tree(tree, uid, gid)
+    except Exception:
+        # A budget/deadline failure must not leave a partial privileged staging
+        # tree behind, especially when publishing the greeter tree is optional.
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     return staging, tree
 
 
