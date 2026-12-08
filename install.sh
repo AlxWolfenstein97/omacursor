@@ -26,7 +26,7 @@ for arg in "$@"; do
     --yes|-y) assume_yes=1; arm_all=1 ;;
     --quiet) quiet=1; no_pkgs=1 ;;  # Service: no package installs; arm-all / interactive own deps
     --no-pkgs) no_pkgs=1 ;;
-    --with-sddm) with_sddm=1 ;;
+    --with-sddm) with_sddm=1 ;; # legacy/deprecated (Omarchy 4.6 default is greetd); explicit opt-in only
   esac
 done
 
@@ -356,25 +356,26 @@ else
   warn "omarchy not on PATH; run 'omacursor sync' after your next theme set"
 fi
 
-# ------------------------------------------------------------------- SDDM (opt)
-# Optional — failure must not abort cursor arming (arm-all continues either way).
+# ------------------------------------------------------------------- SDDM (legacy)
+# Deprecated/unsupported on Omarchy 4.6 (greetd default). Kept only for older
+# SDDM installs that explicitly opt in. Never armed by --yes/--arm-all.
 if (( with_sddm )); then
-  if [[ -f $state/sddm-linked ]]; then
-    note "SDDM already linked ($state/sddm-linked)"
-    # Refresh system copy in case the palette moved
+  has_sddm=0
+  command -v sddm >/dev/null 2>&1 && has_sddm=1
+  [[ -d /etc/sddm.conf.d || -f /etc/sddm.conf ]] && has_sddm=1
+  if (( ! has_sddm )); then
+    note "SDDM greeter cursor wiring is legacy/deprecated and unsupported on Omarchy 4.6 (greetd default). No SDDM detected; nothing to do."
+  elif [[ -f $state/sddm-linked ]]; then
+    note "SDDM already linked ($state/sddm-linked) (legacy path)"
     sudo -n "$here/bin/omacursor-sync-sddm" >/dev/null 2>&1 \
       || warn "SDDM sync refresh failed — re-run with --with-sddm after fixing sudoers"
   else
-    note "wiring SDDM cursor theme (password once — sudo on TTY)"
+    note "legacy SDDM wiring (deprecated/unsupported on Omarchy 4.6; password once — sudo on TTY)"
     if elevate "$here/bin/omacursor-link-sddm"; then
-      note "SDDM linked"
+      note "SDDM linked (legacy)"
     else
-      warn "SDDM link failed — cursors still armed; greeter stays stock until re-run --with-sddm"
+      warn "SDDM link failed — cursors still armed; greeter stays stock"
     fi
-  fi
-else
-  if [[ ! -f $state/sddm-linked ]]; then
-    note "SDDM cursors: run '$here/install.sh --with-sddm' once (unencrypted installs)"
   fi
 fi
 

@@ -53,9 +53,7 @@ shapes and palette without writing icon dirs.
   `org.gnome.desktop.interface cursor-theme`.
 - **theme-set hook + service safety net** — `omarchy theme set …` keeps
   cursors in step; the shell service retries if a switch somehow skips the hook.
-- **Optional SDDM** — `install.sh --with-sddm` mirrors into
-  `/usr/share/icons/Omarchy` + `CursorTheme=Omarchy` so the greeter matches
-  (handy next to themed Plymouth on unencrypted installs).
+- **Legacy SDDM (deprecated on 4.6 greetd)** — explicit `install.sh --with-sddm` only; no-op when SDDM is absent; not armed by `--yes`/`--arm-all`.
 - **Default** tile — restores stock Adwaita.
 
 
@@ -140,8 +138,8 @@ Or from an existing checkout:
 omarchy plugin enable io.github.alxwolfenstein97.omacursor
 ```
 
-**Optional — SDDM login cursor** (greeter after you reach the login screen;
-encrypted installs still use Plymouth for the LUKS passphrase — no mouse there):
+**Legacy (deprecated, unsupported on Omarchy 4.6 greetd default) — SDDM login cursor**
+Only for older SDDM setups. Not armed by `--yes`/`--arm-all`. If SDDM is not detected, it does nothing:
 
 ```sh
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh --with-sddm
