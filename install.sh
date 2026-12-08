@@ -418,18 +418,20 @@ if ((${#legacy_sddm_artifacts[@]} > 0)); then
       rm -f /var/log/omacursor-sddm.log
       rm -rf /usr/local/lib/omacursor
   '
+  cleaned=0
   if sudo -n bash -c "$sddm_cleanup" >/dev/null 2>&1; then
-    note "removed legacy SDDM wiring (owned artifacts only)"
+    cleaned=1
   elif (( ! quiet )) && { [[ -t 0 ]] || [[ -t 1 ]]; } && command -v sudo >/dev/null 2>&1; then
     if sudo bash -c "$sddm_cleanup"; then
-      note "removed legacy SDDM wiring (owned artifacts only)"
-    else
-      warn "could not remove legacy SDDM wiring; run: sudo $here/uninstall.sh --yes  (or rerun install with sudo available)"
+      cleaned=1
     fi
-  else
-    warn "legacy SDDM wiring remains but cannot be removed noninteractively; run: sudo $here/uninstall.sh --yes"
   fi
-  rm -f "$state/sddm-linked"
+  if (( cleaned )); then
+    rm -f "$state/sddm-linked"
+    note "removed legacy SDDM wiring (owned artifacts only)"
+  else
+    warn "legacy SDDM wiring detected but could not be removed noninteractively; run: sudo $here/uninstall.sh --yes"
+  fi
 fi
 
 # Warm mockups once on interactive install — not on every shell-start --quiet.
