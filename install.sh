@@ -417,19 +417,27 @@ if ((${#legacy_sddm_artifacts[@]} > 0)); then
       rm -f /var/log/omacursor-sddm.log
       rm -rf /usr/local/lib/omacursor
   '
+  # Remove local user-owned marker regardless.
+  rm -f "$state/sddm-linked" 2>/dev/null || true
+
+  root_artifacts=0
+  for pth in /etc/sudoers.d/omacursor_sddm /etc/sudoers.d/omacursor-sddm /usr/local/lib/omacursor /etc/sddm.conf.d/99-omacursor.conf /etc/sddm/omacursor-hyprland.lua /usr/share/icons/Omarchy/.omacursor-owned /var/lib/sddm/.icons/default/cursors/.omacursor-owned /usr/share/icons/default/.omacursor-cursors-owned; do
+    [[ -e $pth ]] && root_artifacts=1 && break
+  done
+
   cleaned=0
-  if sudo -n bash -c "$sddm_cleanup" >/dev/null 2>&1; then
-    cleaned=1
-  elif (( ! quiet )) && { [[ -t 0 ]] || [[ -t 1 ]]; } && command -v sudo >/dev/null 2>&1; then
-    if sudo bash -c "$sddm_cleanup"; then
+  if (( root_artifacts )); then
+    if command -v sudo >/dev/null 2>&1 && sudo -n bash -c "$sddm_cleanup" >/dev/null 2>&1; then
       cleaned=1
     fi
-  fi
-  if (( cleaned )); then
-    rm -f "$state/sddm-linked"
-    note "removed legacy SDDM wiring (owned artifacts only)"
   else
-    warn "legacy SDDM wiring detected but could not be removed noninteractively; run: sudo $here/uninstall.sh --yes"
+    cleaned=1
+  fi
+
+  if (( cleaned )); then
+    (( quiet )) || note "removed legacy SDDM wiring (owned artifacts only)"
+  else
+    warn "legacy SDDM wiring detected but not removed automatically (no passwordless sudo). Manual cleanup: sudo $here/uninstall.sh --yes"
   fi
 fi
 
