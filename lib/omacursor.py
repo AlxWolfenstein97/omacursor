@@ -284,7 +284,18 @@ def palette_from_theme(slug: str) -> dict[str, Any]:
     # Adwaita is black fill + white outline. Map fill → accent (identity),
     # outline → high-contrast ink so the tip stays readable on any wallpaper.
     fill = accent
-    outline = on_color(fill, [bright_foreground, foreground, background, "#ffffff", "#111111"])
+    outline = on_color(
+        fill,
+        [
+            darker_background,
+            dark_background,
+            background,
+            bright_foreground,
+            foreground,
+            "#111111",
+            "#ffffff",
+        ],
+    )
     # Soft midtone for spinner/anti-alias mid-grays
     mid = mix(fill, outline, 0.45)
 
@@ -1356,7 +1367,8 @@ def cmd_set(args: argparse.Namespace) -> int:
     atomic_write(state / "current", slug + "\n")
     atomic_write(paths()["slot_file"], slot + "\n")
     try:
-        generate_preview(slug)
+        if not _preview_fresh(preview_path(slug), _preview_fingerprint(slug)):
+            generate_preview(slug)
     except Exception:  # noqa: BLE001
         pass
     if not quiet:
