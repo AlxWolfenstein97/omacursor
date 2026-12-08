@@ -6,8 +6,7 @@ and GTK can load.**
 
 ![OmaCursor on Hackerman — live Adwaita recolor on an empty workspace](preview.png)
 
-Stock Omarchy paints Hyprland, the terminal, and (with Chroma) your GTK apps.
-The mouse cursor stays default Adwaita black/white in every theme. Your desktop
+Stock Omarchy themes most of the desktop, but the mouse cursor stays default Adwaita in every theme. Your desktop
 wears Hackerman neon; the pointer still looks like a stock GNOME install.
 
 OmaCursor closes that gap with a labelled
@@ -169,7 +168,7 @@ Also uses Omarchy’s image picker (`omarchy-menu-images`). Order matters: Pillo
 3. Apply points Hyprland / GNOME / `environment.d` / the session env at the
    new slot. A stable `Omarchy` symlink always points at the active slot.
 4. `~/.config/omarchy/hooks/theme-set.d/omacursor` runs `omacursor sync` after
-   every desktop theme change; the shell service is a Chroma-style safety net.
+   every desktop theme change; the shell service is a safety net.
 
 CLI:
 
@@ -259,16 +258,14 @@ missing; also scrubs orphan Extender rows for siblings removed without `uninstal
 If you barely switch themes: pick something you like, reboot once, and stop
 worrying about live reload edge cases.
 
-## Why not pure Chroma-style background sync?
+## Why not just sync in the background?
 
-Chroma (GTK/Qt) only needs to rewrite a few CSS files — perfect for silent
-sync. Cursors are one surface, not two toolkits: an Appearance picker lets you
+Rewriting GTK theme files is cheap. Cursors are different: applying one means rebuilding XCursor files and switching the live pointer theme. The Appearance picker lets you
 *see* the recolor across every installed theme before living with it, faster
 than flipping themes manually just to judge the pointer. Mockups warm across
 CPU cores, skip unchanged `colors.toml` tiles, and vectorize remaps with NumPy
 so reopen feels like Omarchy’s stock art pickers. The theme-set
-hook still mirrors Chroma’s “set it and forget it” sync after you pick (or on
-first install).
+hook still keeps cursors in sync after you pick (or on first install).
 
 ## Check
 
