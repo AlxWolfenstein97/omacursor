@@ -24,7 +24,6 @@ for arg in "$@"; do
     --yes|-y) assume_yes=1; arm_all=1 ;;
     --quiet) quiet=1; no_pkgs=1 ;;  # Service: no package installs; arm-all / interactive own deps
     --no-pkgs) no_pkgs=1 ;;
-    --with-sddm|--without-sddm) ;; # legacy no-op; migration cleanup runs automatically when old SDDM artifacts are detected
   esac
 done
 

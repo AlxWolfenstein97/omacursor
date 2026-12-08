@@ -140,7 +140,7 @@ omarchy plugin enable io.github.alxwolfenstein97.omacursor
 
 **Legacy SDDM login cursor (removed / unsupported on Omarchy 4.6)**
 Omarchy 4.6 uses greetd by default. OmaCursor no longer installs SDDM greeter cursor wiring.
-On upgrade/install, OmaCursor performs a one-off, ownership-aware cleanup of old OmaCursor-owned SDDM artifacts (sudoers/helper/config/owned icon state) when detected. If privileges aren’t available noninteractively, it prints a manual cleanup command.
+On install/upgrade (including quiet/service runs), OmaCursor performs a one-off, ownership-aware cleanup of old OmaCursor-owned SDDM artifacts (sudoers/helper/config/owned icon state) when detected. Noninteractive runs use `sudo -n` only (no hang); if privileges aren’t available it prints a manual cleanup command.
 Fallback: `./uninstall.sh --yes` then reinstall.
 
 **Needs (installer pulls these if missing):**
@@ -197,10 +197,9 @@ pointer updates live.
 ```sh
 omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
 # Appearance → Extenders → Cursor appears without a shell restart; carousel tiles warm (needs python-pillow)
-# Pick a loud theme; confirm the surface updates (Hypr cursor; optional SDDM cursor — works if you log out through SDDM even on encrypted (Plymouth still owns LUKS))
+# Pick a loud theme; confirm the pointer updates in the user session
 # plugin add alone + reboot → quiet restores wiring only; run install.sh / arm-all for deps/hooks
 # Parallel install.sh: shared Pillow flock; siblings only ask for their own missing pkgs
-# ./uninstall.sh → this TTY: cursor restored / SDDM torn down + optional itemized pkg drop
 # Skip pkg prompts (n) + disable → reinstall → uninstall again → answer y if you want drops
 # With mangohud/goverlay kept, Pillow drop may fail — fine; clear/uninstall still work without Pillow
 ```
@@ -210,18 +209,16 @@ omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
 | Action | What happens |
 |--------|----------------|
 | `omarchy plugin disable …` | Shell service stops. **Theme-set hook still runs** — cursors stay synced on every desktop theme flip. |
-| `./uninstall.sh` then disable / remove | Menu, hook, Hypr/env wiring, `Omarchy-{a,b}` slots, state/cache gone; stock Adwaita restored. With `--with-sddm`, greeter wiring torn down too. Quiet Service only restores what was already armed — after wipe that’s nothing until a loud install. Optional TTY y/N for `pkg drop` of packages this install recorded pulling. |
+| `./uninstall.sh` then disable / remove | Menu, hook, Hypr/env wiring, `Omarchy-{a,b}` slots, state/cache gone; stock Adwaita restored. Legacy OmaCursor-owned SDDM artifacts (if any old install left them) are cleaned during install/uninstall when detected. Quiet Service only restores what was already armed — after wipe that’s nothing until a loud install. Optional TTY y/N for `pkg drop` of packages this install recorded pulling. |
 | `omarchy pkg drop python-pillow` | Optional — only if this install recorded pulling it; may fail/stay if something else still requires it. TTY uninstall prompts show why + `pacman Required By`. |
 | `omarchy pkg drop python-numpy` | Optional — only if this install recorded pulling it; may fail/stay if something else still requires it. |
 
 Teardown is ownership-aware: `environment.d/99-omacursor.conf`,
-`~/.config/hypr/omacursor-envs.lua`, the SDDM config files, and the `Omarchy*`
 icon trees are removed only when they carry OmaCursor's generated marker (or
 are an empty stub). A real `~/.local/share/icons/Omarchy` that predates
 OmaCursor is moved to `Omarchy-omacursor-prebak` on install and restored on
 revert instead of being deleted.
 
-The optional SDDM helper is hardened too: `--with-sddm` publishes only a
 user-owned OmaCursor theme found under `~/.local/share/icons`, rejects
 symlinks that escape that tree, and checks the cursor layout before copying
 anything to `/usr/share/icons`. A user-controlled `Omarchy` symlink can no
@@ -281,14 +278,9 @@ missing; also scrubs orphan Extender rows for siblings removed without `uninstal
   `gsettings` do not reach them. Same class of problem as Steam.
 - **Plymouth / encrypted installs** — the LUKS passphrase screen has no mouse
   cursor. OmaCursor cannot theme that; use Appearance → Unlock / Plymouth for the
-  chrome. SDDM greeter cursor still works on encrypted boxes if you log out and
-  come back through SDDM (same `--with-sddm` path as unencrypted).
-- **SDDM Wayland** — `[Theme] CursorTheme=` alone does nothing for Omarchy’s
-  Hyprland greeter. `--with-sddm` overrides `CompositorCommand`, sets
   `hyprctl setcursor`, and ships self-contained default cursors. **Never
   hijacks Adwaita** — that was tried once, broke GTK/Qt with an inherit loop,
   and is gone.
-- **First greeter start** — log out once after `--with-sddm`.
 
 If you barely switch themes: pick something you like, reboot once, and stop
 worrying about live reload edge cases.
