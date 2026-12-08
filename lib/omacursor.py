@@ -676,8 +676,34 @@ def revert_cursor_theme(quiet: bool = False) -> None:
     # Best-effort: clear legacy Omarchy-4.5 SDDM cursor override if present.
     marker = paths()["sddm_marker"]
     cleanup = plugin_dir() / "lib" / "cleanup-legacy-sddm.sh"
-    if marker.is_file() or cleanup.is_file():
-        _run(["sudo", "-n", "bash", str(cleanup)])
+    legacy_artifacts = marker.is_file() or any(
+        Path(p).exists() or Path(p).is_symlink()
+        for p in (
+            "/etc/sudoers.d/omacursor_sddm",
+            "/etc/sudoers.d/omacursor-sddm",
+            "/usr/local/lib/omacursor",
+            "/etc/sddm.conf.d/99-omacursor.conf",
+            "/etc/sddm/omacursor-hyprland.lua",
+            "/usr/share/icons/Omarchy/.omacursor-owned",
+            "/var/lib/sddm/.icons/default/cursors/.omacursor-owned",
+            "/usr/share/icons/default/cursors/.omacursor-owned",
+            "/usr/share/icons/default/.omacursor-cursors-owned",
+            "/usr/share/icons/Adwaita/cursors.omacursor-stock",
+        )
+    )
+    if not legacy_artifacts and Path("/usr/share/icons/Adwaita/cursors").is_symlink():
+        try:
+            target = os.readlink("/usr/share/icons/Adwaita/cursors")
+        except OSError:
+            target = ""
+        legacy_artifacts = target in {"/usr/share/icons/Omarchy", "Omarchy"} or target.startswith("/usr/share/icons/Omarchy/") or target.startswith("Omarchy/")
+    if legacy_artifacts and cleanup.is_file():
+        r = subprocess.run(["sudo", "-n", "bash", str(cleanup)], check=False, capture_output=True, text=True)
+        if r.returncode == 0:
+            marker.unlink(missing_ok=True)
+        else:
+            note("legacy SDDM cleanup skipped (no passwordless sudo); run uninstall.sh --yes")
+    elif marker.is_file():
         marker.unlink(missing_ok=True)
 
     slot_file = paths()["slot_file"]

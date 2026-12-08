@@ -388,11 +388,13 @@ if ((${#legacy_sddm_artifacts[@]} > 0)); then
 
   cleaned=0
   if (( root_artifacts )); then
-    if command -v sudo >/dev/null 2>&1 && [[ -f "$here/lib/cleanup-legacy-sddm.sh" ]] \
+    # Run privileged cleanup only when legacy wiring is actually detected.
+    if [[ -f "$here/lib/cleanup-legacy-sddm.sh" ]] && command -v sudo >/dev/null 2>&1 \
       && sudo -n bash "$here/lib/cleanup-legacy-sddm.sh" >/dev/null 2>&1; then
       cleaned=1
     fi
   else
+    # Only stale local marker/state remains; no privileged legacy wiring detected.
     cleaned=1
   fi
 
@@ -400,6 +402,7 @@ if ((${#legacy_sddm_artifacts[@]} > 0)); then
     rm -f "$state/sddm-linked" 2>/dev/null || true
     (( quiet )) || note "removed legacy SDDM wiring (owned artifacts only)"
   else
+    # Keep marker so the next install/update can retry after manual cleanup.
     warn "legacy SDDM wiring detected but not removed automatically (no passwordless sudo). Manual cleanup: sudo $here/uninstall.sh --yes"
   fi
 fi
