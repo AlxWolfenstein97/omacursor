@@ -53,7 +53,7 @@ shapes and palette without writing icon dirs.
   `org.gnome.desktop.interface cursor-theme`.
 - **theme-set hook + service safety net** — `omarchy theme set …` keeps
   cursors in step; the shell service retries if a switch somehow skips the hook.
-- **Legacy SDDM (deprecated on 4.6 greetd)** — explicit `install.sh --with-sddm` only; no-op when SDDM is absent; not armed by `--yes`/`--arm-all`.
+- **Legacy SDDM** — removed on 4.6. Old OmaCursor-owned SDDM artifacts are migrated/cleaned when detected (ownership-aware; no-op if absent).
 - **Default** tile — restores stock Adwaita.
 
 
@@ -138,27 +138,10 @@ Or from an existing checkout:
 omarchy plugin enable io.github.alxwolfenstein97.omacursor
 ```
 
-**Legacy (deprecated, unsupported on Omarchy 4.6 greetd default) — SDDM login cursor**
-Only for older SDDM setups. Not armed by `--yes`/`--arm-all`. If SDDM is not detected, it does nothing:
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh --with-sddm
-```
-
-Password once. This does **more** than drop `CursorTheme=` into sddm.conf —
-Omarchy’s greeter is Wayland/Hyprland, and SDDM’s `CursorTheme` is ignored
-there ([sddm#1996](https://github.com/sddm/sddm/issues/1996)). Hyprland also
-falls back to `/usr/share/icons/default` (stock: Adwaita). OmaCursor therefore:
-
-- publishes `/usr/share/icons/Omarchy`
-- ships a **self-contained** `/usr/share/icons/default/cursors/` tree (does
-  **not** touch stock Adwaita)
-- installs `/etc/sddm/omacursor-hyprland.lua` with `hl.env` + `hyprctl setcursor`
-- overrides `CompositorCommand=` to `/usr/local/lib/omacursor/sddm-compositor`
-- sets passwordless `sudo -n /usr/local/lib/omacursor/sync-sddm` for later switches
-
-Log out once after `--with-sddm`. Greeter cursor theming works with that path —
-no Adwaita hijack required. Debug: `/var/log/omacursor-sddm.log`.
+**Legacy SDDM login cursor (removed / unsupported on Omarchy 4.6)**
+Omarchy 4.6 uses greetd by default. OmaCursor no longer installs SDDM greeter cursor wiring.
+On upgrade/install, OmaCursor performs a one-off, ownership-aware cleanup of old OmaCursor-owned SDDM artifacts (sudoers/helper/config/owned icon state) when detected. If privileges aren’t available noninteractively, it prints a manual cleanup command.
+Fallback: `./uninstall.sh --yes` then reinstall.
 
 **Needs (installer pulls these if missing):**
 

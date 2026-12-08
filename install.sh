@@ -5,7 +5,6 @@
 #
 # Flags:
 #   --quiet      shell service: restore armed wiring; no package installs
-#   --with-sddm  one-time: install Omarchy cursors system-wide for SDDM
 #                (sudo on a TTY — arm-all / interactive; pkexec otherwise)
 #
 set -euo pipefail
@@ -17,7 +16,6 @@ with_style_menu=0
 with_theme_hook=0
 arm_all=0
 assume_yes=0
-with_sddm=0
 for arg in "$@"; do
   case $arg in
     --with-style-menu) with_style_menu=1 ;;
@@ -26,7 +24,7 @@ for arg in "$@"; do
     --yes|-y) assume_yes=1; arm_all=1 ;;
     --quiet) quiet=1; no_pkgs=1 ;;  # Service: no package installs; arm-all / interactive own deps
     --no-pkgs) no_pkgs=1 ;;
-    --with-sddm) with_sddm=1 ;; # legacy/deprecated (Omarchy 4.6 default is greetd); explicit opt-in only
+    --with-sddm|--without-sddm) ;; # legacy no-op; migration cleanup runs automatically when old SDDM artifacts are detected
   esac
 done
 
@@ -356,27 +354,82 @@ else
   warn "omarchy not on PATH; run 'omacursor sync' after your next theme set"
 fi
 
-# ------------------------------------------------------------------- SDDM (legacy)
-# Deprecated/unsupported on Omarchy 4.6 (greetd default). Kept only for older
-# SDDM installs that explicitly opt in. Never armed by --yes/--arm-all.
-if (( with_sddm )); then
-  has_sddm=0
-  command -v sddm >/dev/null 2>&1 && has_sddm=1
-  [[ -d /etc/sddm.conf.d || -f /etc/sddm.conf ]] && has_sddm=1
-  if (( ! has_sddm )); then
-    note "SDDM greeter cursor wiring is legacy/deprecated and unsupported on Omarchy 4.6 (greetd default). No SDDM detected; nothing to do."
-  elif [[ -f $state/sddm-linked ]]; then
-    note "SDDM already linked ($state/sddm-linked) (legacy path)"
-    sudo -n "$here/bin/omacursor-sync-sddm" >/dev/null 2>&1 \
-      || warn "SDDM sync refresh failed — re-run with --with-sddm after fixing sudoers"
-  else
-    note "legacy SDDM wiring (deprecated/unsupported on Omarchy 4.6; password once — sudo on TTY)"
-    if elevate "$here/bin/omacursor-link-sddm"; then
-      note "SDDM linked (legacy)"
+# ----------------------------------------------------------- legacy SDDM migration
+# Omarchy 4.6 default is greetd; old SDDM cursor wiring is unsupported.
+# One-off, ownership-aware cleanup: revoke/remove only OmaCursor-owned artifacts.
+# Never hangs in --quiet; prints manual command if privileges are unavailable.
+legacy_sddm_artifacts=()
+[[ -f $state/sddm-linked ]] && legacy_sddm_artifacts+=("$state/sddm-linked")
+[[ -e /etc/sudoers.d/omacursor_sddm ]] && legacy_sddm_artifacts+=(/etc/sudoers.d/omacursor_sddm)
+[[ -e /etc/sudoers.d/omacursor-sddm ]] && legacy_sddm_artifacts+=(/etc/sudoers.d/omacursor-sddm)
+[[ -e /usr/local/lib/omacursor ]] && legacy_sddm_artifacts+=(/usr/local/lib/omacursor)
+[[ -e /etc/sddm.conf.d/99-omacursor.conf ]] && legacy_sddm_artifacts+=(/etc/sddm.conf.d/99-omacursor.conf)
+[[ -e /etc/sddm/omacursor-hyprland.lua ]] && legacy_sddm_artifacts+=(/etc/sddm/omacursor-hyprland.lua)
+[[ -f /usr/share/icons/Omarchy/.omacursor-owned || -f /var/lib/sddm/.icons/default/cursors/.omacursor-owned ]] && legacy_sddm_artifacts+=(owned-sddm-icon-state)
+if ((${#legacy_sddm_artifacts[@]} > 0)); then
+  note "legacy SDDM cursor wiring detected (unsupported on Omarchy 4.6) — removing OmaCursor-owned artifacts"
+  sddm_cleanup='
+      # Only remove /usr/share/icons/Omarchy when OmaCursor owns it.
+      if [[ -f /usr/share/icons/Omarchy/.omacursor-owned ]] \
+        || { [[ -f /usr/share/icons/Omarchy/index.theme ]] \
+          && grep -q "OmaCursor recolor" /usr/share/icons/Omarchy/index.theme 2>/dev/null; }; then
+        rm -rf /usr/share/icons/Omarchy
+      fi
+      if [[ -d /usr/share/icons/Omarchy.omacursor-prebak && ! -e /usr/share/icons/Omarchy ]]; then
+        mv /usr/share/icons/Omarchy.omacursor-prebak /usr/share/icons/Omarchy
+      fi
+      if [[ -f /usr/share/icons/default/cursors/.omacursor-owned ]]; then
+        rm -rf /usr/share/icons/default/cursors
+        if [[ -d /usr/share/icons/default/cursors.omacursor-prebak ]]; then
+          mv /usr/share/icons/default/cursors.omacursor-prebak /usr/share/icons/default/cursors
+        fi
+      fi
+      rm -f /usr/share/icons/default/.omacursor-cursors-owned
+      if [[ -L /usr/share/icons/Adwaita/cursors ]]; then
+        rm -f /usr/share/icons/Adwaita/cursors
+      fi
+      if [[ -d /usr/share/icons/Adwaita/cursors.omacursor-stock ]]; then
+        mv /usr/share/icons/Adwaita/cursors.omacursor-stock /usr/share/icons/Adwaita/cursors
+      fi
+      if [[ -f /usr/share/icons/default/index.theme.omacursor-bak ]]; then
+        cp -f /usr/share/icons/default/index.theme.omacursor-bak /usr/share/icons/default/index.theme
+        rm -f /usr/share/icons/default/index.theme.omacursor-bak
+      fi
+      if [[ -f /var/lib/sddm/.icons/default/cursors/.omacursor-owned ]]; then
+        rm -rf /var/lib/sddm/.icons/default/cursors
+        if [[ -d /var/lib/sddm/.icons/default/cursors.omacursor-prebak ]]; then
+          mv /var/lib/sddm/.icons/default/cursors.omacursor-prebak /var/lib/sddm/.icons/default/cursors
+        else
+          rm -f /var/lib/sddm/.icons/default/index.theme
+          rmdir /var/lib/sddm/.icons/default 2>/dev/null || true
+          rmdir /var/lib/sddm/.icons 2>/dev/null || true
+        fi
+      fi
+      rm -f /var/lib/sddm/.icons/default/.omacursor-owned
+      if [[ -f /etc/sddm.conf.d/99-omacursor.conf ]] \
+        && grep -qE "Generated by OmaCursor|Managed by OmaCursor" /etc/sddm.conf.d/99-omacursor.conf 2>/dev/null; then
+        rm -f /etc/sddm.conf.d/99-omacursor.conf
+      fi
+      if [[ -f /etc/sddm/omacursor-hyprland.lua ]] \
+        && grep -qE "Generated by OmaCursor|Managed by OmaCursor" /etc/sddm/omacursor-hyprland.lua 2>/dev/null; then
+        rm -f /etc/sddm/omacursor-hyprland.lua
+      fi
+      rm -f /etc/sudoers.d/omacursor_sddm /etc/sudoers.d/omacursor-sddm
+      rm -f /var/log/omacursor-sddm.log
+      rm -rf /usr/local/lib/omacursor
+  '
+  if sudo -n bash -c "$sddm_cleanup" >/dev/null 2>&1; then
+    note "removed legacy SDDM wiring (owned artifacts only)"
+  elif (( ! quiet )) && { [[ -t 0 ]] || [[ -t 1 ]]; } && command -v sudo >/dev/null 2>&1; then
+    if sudo bash -c "$sddm_cleanup"; then
+      note "removed legacy SDDM wiring (owned artifacts only)"
     else
-      warn "SDDM link failed — cursors still armed; greeter stays stock"
+      warn "could not remove legacy SDDM wiring; run: sudo $here/uninstall.sh --yes  (or rerun install with sudo available)"
     fi
+  else
+    warn "legacy SDDM wiring remains but cannot be removed noninteractively; run: sudo $here/uninstall.sh --yes"
   fi
+  rm -f "$state/sddm-linked"
 fi
 
 # Warm mockups once on interactive install — not on every shell-start --quiet.
