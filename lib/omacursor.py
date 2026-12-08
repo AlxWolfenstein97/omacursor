@@ -616,33 +616,8 @@ def force_reload_cursor(theme_name: str, size: int) -> None:
 
 
 def maybe_sync_sddm(quiet: bool = False) -> None:
-    """If optional SDDM wiring is installed, push the stable Omarchy theme system-wide."""
-    marker = paths()["sddm_marker"]
-    if not marker.is_file():
-        return
-    # Prefer the stable root-owned helper (sudoers points here after --with-sddm).
-    candidates = [
-        Path("/usr/local/lib/omacursor/sync-sddm"),
-        plugin_dir() / "bin" / "omacursor-sync-sddm",
-    ]
-    sync = next((p for p in candidates if p.is_file()), None)
-    if sync is None:
-        return
-    try:
-        result = subprocess.run(
-            ["sudo", "-n", str(sync)],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError:
-        return
-    if result.returncode == 0:
-        if not quiet:
-            note("synced SDDM cursor theme")
-        return
-    if not quiet:
-        note("SDDM sync skipped (sudo -n unavailable; re-run install.sh --with-sddm)")
+    """Legacy Omarchy 4.5 SDDM wiring is unsupported on 4.6 and removed."""
+    return
 
 
 def apply_cursor_theme(theme_name: str, quiet: bool = False) -> None:
@@ -698,10 +673,12 @@ def revert_cursor_theme(quiet: bool = False) -> None:
     _run(["systemctl", "--user", "unset-environment", "XCURSOR_THEME"])
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", "Adwaita"])
 
-    # Best-effort: clear SDDM cursor override if we installed one
-    if paths()["sddm_marker"].is_file():
-        sync = plugin_dir() / "bin" / "omacursor-sync-sddm"
-        _run(["sudo", "-n", str(sync), "--revert"])
+    # Best-effort: clear legacy Omarchy-4.5 SDDM cursor override if present.
+    marker = paths()["sddm_marker"]
+    cleanup = plugin_dir() / "lib" / "cleanup-legacy-sddm.sh"
+    if marker.is_file() or cleanup.is_file():
+        _run(["sudo", "-n", "bash", str(cleanup)])
+        marker.unlink(missing_ok=True)
 
     slot_file = paths()["slot_file"]
     if slot_file.is_file():

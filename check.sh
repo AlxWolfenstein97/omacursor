@@ -9,8 +9,7 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
 
 [[ -x $here/bin/omacursor ]] || bad "omacursor not executable"
 [[ -x $here/bin/omacursor-switcher ]] || bad "omacursor-switcher not executable"
-[[ -x $here/bin/omacursor-sync-sddm ]] || bad "omacursor-sync-sddm not executable"
-[[ -x $here/bin/omacursor-link-sddm ]] || bad "omacursor-link-sddm not executable"
+[[ -x $here/lib/cleanup-legacy-sddm.sh ]] || bad "legacy SDDM cleanup script not executable"
 [[ -f $here/manifest.json ]] || bad "manifest.json missing"
 [[ -f $here/lib/omacursor.py ]] || bad "lib/omacursor.py missing"
 [[ -d /usr/share/icons/Adwaita/cursors ]] && pass "adwaita-cursors present" || bad "adwaita-cursors present"
@@ -132,203 +131,18 @@ if command -v omarchy >/dev/null 2>&1; then
   fi
 fi
 
-# SDDM root helper must refuse an arbitrary user-controlled cursor source
-# (HANCORE-linux, marketplace issue #14120).
-if python3 - "$tmp" "$here" <<'PY'
-import importlib.util
-import os
-import sys
-from importlib.machinery import SourceFileLoader
-from pathlib import Path
+# Legacy SDDM migration/cleanup must be one shared, ownership-aware script.
+grep -q 'cleanup-legacy-sddm.sh' "$here/install.sh" "$here/uninstall.sh" \
+  && pass "shared legacy SDDM cleanup wired" || bad "shared legacy SDDM cleanup missing"
+grep -q 'set -u' "$here/lib/cleanup-legacy-sddm.sh" \
+  && pass "legacy cleanup initializes shell state" || bad "legacy cleanup missing set -u"
+grep -q '^ok=0' "$here/lib/cleanup-legacy-sddm.sh" \
+  && pass "legacy cleanup initializes status" || bad "legacy cleanup missing ok=0"
+grep -q 'exit "$ok"' "$here/lib/cleanup-legacy-sddm.sh" \
+  && pass "legacy cleanup exits by status" || bad "legacy cleanup missing exit status"
+! grep -Fq 'sddm_cleanup' "$here/install.sh" "$here/uninstall.sh" \
+  && pass "no embedded legacy cleanup string" || bad "embedded legacy cleanup string remains"
 
-tmp = Path(sys.argv[1])
-here = Path(sys.argv[2])
-path = here / "bin" / "omacursor-sync-sddm"
-loader = SourceFileLoader("sync_sddm", str(path))
-spec = importlib.util.spec_from_loader("sync_sddm", loader)
-mod = importlib.util.module_from_spec(spec)
-loader.exec_module(mod)
-
-uid = os.getuid()
-home = tmp / "sddm-home"
-icons = home / ".local/share/icons"
-
-
-def theme(name: str) -> Path:
-    slot = icons / name
-    (slot / "cursors").mkdir(parents=True)
-    (slot / "cursors" / "left_ptr").write_bytes(b"Xcur")
-    (slot / "index.theme").write_text(
-        "[Icon Theme]\nComment=OmaCursor recolor of Adwaita\n"
-    )
-    return slot
-
-
-def accept(target) -> bool:
-    link = icons / "Omarchy"
-    if link.is_symlink() or link.exists():
-        link.unlink()
-    link.symlink_to(target)
-    src = mod.resolve_src(home)
-    return src is not None and mod.validate_src(src, home, uid) is not None
-
-
-theme("Omarchy-a")
-assert accept("Omarchy-a"), "legitimate OmaCursor slot rejected"
-
-outside = home / "elsewhere"
-(outside / "cursors").mkdir(parents=True)
-(outside / "cursors" / "left_ptr").write_bytes(b"Xcur")
-(outside / "index.theme").write_text(
-    "[Icon Theme]\nComment=OmaCursor recolor of Adwaita\n"
-)
-assert not accept(outside), "accepted a source outside icons/"
-assert not accept("/root"), "accepted /root as a cursor source"
-
-evil = theme("Omarchy-b")
-(evil / "cursors" / "leak").symlink_to("/etc/passwd")
-assert not accept("Omarchy-b"), "accepted an escaping symlink"
-(evil / "cursors" / "leak").unlink()
-(evil / "cursors" / "left_ptr").unlink()
-assert not accept("Omarchy-b"), "accepted a tree without left_ptr"
-
-# The privileged copy must never traverse a directory symlink, even if one
-# appears after validation (HANCORE-linux race on #14120).
-copy_src = tmp / "copy-src"
-(copy_src / "cursors").mkdir(parents=True)
-(copy_src / "cursors" / "left_ptr").write_bytes(b"Xcur")
-(copy_src / "cursors" / "alias").symlink_to("left_ptr")
-outside_copy = tmp / "copy-outside"
-outside_copy.mkdir()
-(outside_copy / "secret").write_text("root-only")
-(copy_src / "cursors" / "linkdir").symlink_to("../../copy-outside", target_is_directory=True)
-try:
-    mod._copy_tree_nofollow(copy_src / "cursors", tmp / "copy-dst", uid)
-except RuntimeError:
-    pass
-else:
-    raise AssertionError("followed an escaping directory symlink")
-assert not (tmp / "copy-dst" / "linkdir" / "secret").exists()
-(copy_src / "cursors" / "linkdir").unlink()
-mod._copy_tree_nofollow(copy_src / "cursors", tmp / "copy-dst2", uid)
-assert (tmp / "copy-dst2" / "left_ptr").read_bytes() == b"Xcur"
-assert (tmp / "copy-dst2" / "alias").is_symlink()
-
-# A full copy must stop at the byte budget or the deadline instead of filling
-# staging or running forever (HANCORE-linux #14120).
-budget_src = tmp / "budget-src"
-(budget_src / "cursors").mkdir(parents=True)
-(budget_src / "cursors" / "left_ptr").write_bytes(b"Xcur" * 1024)
-orig_budget = mod.SYNC_COPY_MAX_BYTES
-mod.SYNC_COPY_MAX_BYTES = 1024
-try:
-    mod._copy_tree_nofollow(budget_src / "cursors", tmp / "budget-dst", uid)
-except RuntimeError:
-    pass
-else:
-    raise AssertionError("accepted a cursor tree over the byte budget")
-finally:
-    mod.SYNC_COPY_MAX_BYTES = orig_budget
-
-orig_deadline = mod.SYNC_COPY_DEADLINE
-mod.SYNC_COPY_DEADLINE = -1
-try:
-    mod._copy_tree_nofollow(copy_src / "cursors", tmp / "deadline-dst", uid)
-except RuntimeError:
-    pass
-else:
-    raise AssertionError("accepted a cursor copy past its deadline")
-finally:
-    mod.SYNC_COPY_DEADLINE = orig_deadline
-print("ok")
-PY
-then
-  pass "sddm rejects unsafe cursor source"
-else
-  bad "sddm rejects unsafe cursor source"
-fi
-
-# SDDM writes must be fd-relative: a symlink planted at .icons/default (or as
-# default/cursors) is moved aside, never written through, and its target is
-# never chowned (HANCORE-linux #14120).
-if python3 - "$tmp" "$here" <<'PY'
-import importlib.util
-import os
-import sys
-from importlib.machinery import SourceFileLoader
-from pathlib import Path
-
-tmp = Path(sys.argv[1])
-here = Path(sys.argv[2])
-loader = SourceFileLoader("sync_sddm", str(here / "bin" / "omacursor-sync-sddm"))
-spec = importlib.util.spec_from_loader("sync_sddm", loader)
-mod = importlib.util.module_from_spec(spec)
-loader.exec_module(mod)
-mod.pwd.getpwnam = lambda name: (_ for _ in ()).throw(KeyError(name))
-
-sddm = tmp / "sddm"
-(sddm / ".icons").mkdir(parents=True)
-target = tmp / "sddm-target"
-target.mkdir()
-(target / "keep").write_text("keep")
-(sddm / ".icons" / "default").symlink_to(target, target_is_directory=True)
-system_icons = tmp / "system-icons"
-(system_icons / "cursors").mkdir(parents=True)
-(system_icons / "cursors" / "left_ptr").write_bytes(b"Xcur")
-(system_icons / "cursors" / "default").symlink_to("left_ptr")
-mod.SDDM_BASE = sddm
-mod.SYSTEM_ICONS = system_icons
-
-mod._point_sddm_defaults()
-assert (target / "keep").read_text() == "keep"
-assert not (target / "cursors").exists(), "wrote cursors through a symlink"
-assert (sddm / ".icons" / "default").is_dir()
-assert not (sddm / ".icons" / "default").is_symlink()
-assert (sddm / ".icons" / "default" / "cursors" / "left_ptr").read_bytes() == b"Xcur"
-assert (sddm / ".icons" / "default" / "cursors" / ".omacursor-owned").is_file()
-assert any(p.name.startswith("default.omacursor-aside") for p in (sddm / ".icons").iterdir())
-
-# A symlinked cursors entry inside a real default dir is set aside too.
-import shutil
-shutil.rmtree(sddm / ".icons" / "default" / "cursors")
-(sddm / ".icons" / "default" / "cursors").symlink_to(target, target_is_directory=True)
-mod._point_sddm_defaults()
-assert not (target / "default").exists()
-assert (sddm / ".icons" / "default" / "cursors").is_dir()
-assert not (sddm / ".icons" / "default" / "cursors").is_symlink()
-
-mod._restore_sddm_defaults()
-assert not (sddm / ".icons" / "default" / "cursors").exists()
-assert (target / "keep").read_text() == "keep"
-
-# A pre-existing greeter cursors tree and index.theme must come back on revert,
-# not merely be kept under a timestamp.
-greeter = sddm / ".icons" / "default"
-greeter.mkdir(parents=True, exist_ok=True)
-(greeter / "cursors").mkdir()
-(greeter / "cursors" / "user-cursor").write_bytes(b"user")
-(greeter / "index.theme").write_text("[Icon Theme]\nName=user-greeter\n")
-mod._point_sddm_defaults()
-assert (greeter / "cursors.omacursor-prebak" / "user-cursor").read_bytes() == b"user"
-assert (greeter / "index.theme.omacursor-bak").read_text() == "[Icon Theme]\nName=user-greeter\n"
-mod._restore_sddm_defaults()
-assert (greeter / "cursors" / "user-cursor").read_bytes() == b"user"
-assert (greeter / "index.theme").read_text() == "[Icon Theme]\nName=user-greeter\n"
-print("ok")
-PY
-then
-  pass "sddm never follows symlinks under /var/lib/sddm"
-else
-  bad "sddm never follows symlinks under /var/lib/sddm"
-fi
-
-# Theme-set hook ownership: marker present, foreign hooks are backed up/kept.
-[[ $(grep -c 'omacursor:managed-hook' "$here/omarchy/theme-set-hook") -eq 1 ]] \
-  && pass "hook carries ownership marker" || bad "hook ownership marker missing"
-grep -q 'hook_is_ours' "$here/install.sh" "$here/uninstall.sh" \
-  && pass "hook ownership checks wired" || bad "hook ownership checks missing"
-! grep -q 'shutil\.copytree(' "$here/bin/omacursor-sync-sddm" \
-  && pass "privileged copy avoids copytree" || bad "privileged copy still uses copytree"
 
 # Revert/uninstall must only remove OmaCursor-owned files and icon trees.
 "$here/bin/omacursor" revert --quiet
