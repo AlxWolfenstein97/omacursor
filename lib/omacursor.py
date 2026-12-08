@@ -6,7 +6,7 @@ mockups are a Catppuccin-style grid of real Adwaita frames recolored with the
 same fill/outline map as apply — not live desktop captures. Apply writes an
 alternating XCursor slot under ~/.local/share/icons/Omarchy-{a,b} (Hyprland
 caches by theme *name*, so same-name overwrites never reload until reboot),
-points the session at the new slot, and optionally mirrors to SDDM.
+points the session at the new slot.
 """
 
 from __future__ import annotations
@@ -62,8 +62,7 @@ ImageDraw = _PilProxy("ImageDraw")
 ImageFont = _PilProxy("ImageFont")
 
 PLUGIN_ID = "io.github.alxwolfenstein97.omacursor"
-# Stable public name (symlink → active slot). SDDM always gets this name under
-# /usr/share/icons/Omarchy when --with-sddm is enabled.
+# Stable public name (symlink → active slot).
 CURSOR_THEME_NAME = "Omarchy"
 SLOT_A = "Omarchy-a"
 SLOT_B = "Omarchy-b"
@@ -111,7 +110,6 @@ def paths() -> dict[str, Path]:
         "icons": icons,
         "state": state,
         "slot_file": state / "slot",
-        "sddm_marker": state / "sddm-linked",
         "cache": Path(
             os.environ.get("OMACURSOR_CACHE_DIR", h / ".cache/omarchy/omacursor")
         ),
@@ -448,7 +446,7 @@ def slot_dir(name: str) -> Path:
 
 
 def point_stable_symlink(slot: str) -> None:
-    """Keep ~/.local/share/icons/Omarchy → active slot for SDDM sync / docs."""
+    """Keep ~/.local/share/icons/Omarchy → active slot."""
     stable = paths()["cursor_theme"]
     target = slot_dir(slot)
     if stable.is_symlink():
@@ -604,36 +602,6 @@ def force_reload_cursor(theme_name: str, size: int) -> None:
     _run(["hyprctl", "setcursor", theme_name, str(size)])
 
 
-def maybe_sync_sddm(quiet: bool = False) -> None:
-    """If optional SDDM wiring is installed, push the stable Omarchy theme system-wide."""
-    marker = paths()["sddm_marker"]
-    if not marker.is_file():
-        return
-    # Prefer the stable root-owned helper (sudoers points here after --with-sddm).
-    candidates = [
-        Path("/usr/local/lib/omacursor/sync-sddm"),
-        plugin_dir() / "bin" / "omacursor-sync-sddm",
-    ]
-    sync = next((p for p in candidates if p.is_file()), None)
-    if sync is None:
-        return
-    try:
-        result = subprocess.run(
-            ["sudo", "-n", str(sync)],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError:
-        return
-    if result.returncode == 0:
-        if not quiet:
-            note("synced SDDM cursor theme")
-        return
-    if not quiet:
-        note("SDDM sync skipped (sudo -n unavailable; re-run install.sh --with-sddm)")
-
-
 def apply_cursor_theme(theme_name: str, quiet: bool = False) -> None:
     size = cursor_size()
     ensure_hypr_envs(theme_name)
@@ -652,7 +620,6 @@ def apply_cursor_theme(theme_name: str, quiet: bool = False) -> None:
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme_name])
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size)])
 
-    maybe_sync_sddm(quiet=quiet)
 
     if not quiet:
         note(f"applied {theme_name} (size {size})")
@@ -687,14 +654,13 @@ def revert_cursor_theme(quiet: bool = False) -> None:
     _run(["systemctl", "--user", "unset-environment", "XCURSOR_THEME"])
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", "Adwaita"])
 
-    # Best-effort: clear SDDM cursor override if we installed one
-    if paths()["sddm_marker"].is_file():
-        sync = plugin_dir() / "bin" / "omacursor-sync-sddm"
-        _run(["sudo", "-n", str(sync), "--revert"])
 
     slot_file = paths()["slot_file"]
     if slot_file.is_file():
         slot_file.unlink()
+    legacy_marker = paths()["state"] / "sddm-linked"
+    if legacy_marker.is_file():
+        legacy_marker.unlink(missing_ok=True)
     current = paths()["state"] / "current"
     if current.is_file():
         current.unlink()

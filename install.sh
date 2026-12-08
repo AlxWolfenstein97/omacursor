@@ -5,7 +5,6 @@
 #
 # Flags:
 #   --quiet      shell service: restore armed wiring; no package installs
-#   --with-sddm  one-time: install Omarchy cursors system-wide for SDDM
 #                (sudo on a TTY — arm-all / interactive; pkexec otherwise)
 #
 set -euo pipefail
@@ -17,7 +16,6 @@ with_style_menu=0
 with_theme_hook=0
 arm_all=0
 assume_yes=0
-with_sddm=0
 for arg in "$@"; do
   case $arg in
     --with-style-menu) with_style_menu=1 ;;
@@ -26,7 +24,6 @@ for arg in "$@"; do
     --yes|-y) assume_yes=1; arm_all=1 ;;
     --quiet) quiet=1; no_pkgs=1 ;;  # Service: no package installs; arm-all / interactive own deps
     --no-pkgs) no_pkgs=1 ;;
-    --with-sddm) with_sddm=1 ;;
   esac
 done
 
@@ -356,27 +353,6 @@ else
   warn "omarchy not on PATH; run 'omacursor sync' after your next theme set"
 fi
 
-# ------------------------------------------------------------------- SDDM (opt)
-# Optional — failure must not abort cursor arming (arm-all continues either way).
-if (( with_sddm )); then
-  if [[ -f $state/sddm-linked ]]; then
-    note "SDDM already linked ($state/sddm-linked)"
-    # Refresh system copy in case the palette moved
-    sudo -n "$here/bin/omacursor-sync-sddm" >/dev/null 2>&1 \
-      || warn "SDDM sync refresh failed — re-run with --with-sddm after fixing sudoers"
-  else
-    note "wiring SDDM cursor theme (password once — sudo on TTY)"
-    if elevate "$here/bin/omacursor-link-sddm"; then
-      note "SDDM linked"
-    else
-      warn "SDDM link failed — cursors still armed; greeter stays stock until re-run --with-sddm"
-    fi
-  fi
-else
-  if [[ ! -f $state/sddm-linked ]]; then
-    note "SDDM cursors: run '$here/install.sh --with-sddm' once (unencrypted installs)"
-  fi
-fi
 
 # Warm mockups once on interactive install — not on every shell-start --quiet.
 if (( ! quiet )); then
