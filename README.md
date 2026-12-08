@@ -53,6 +53,9 @@ shapes and palette without writing icon dirs.
   `org.gnome.desktop.interface cursor-theme`.
 - **theme-set hook + service safety net** — `omarchy theme set …` keeps
   cursors in step; the shell service retries if a switch somehow skips the hook.
+- **Optional SDDM** — `install.sh --with-sddm` mirrors into
+  `/usr/share/icons/Omarchy` + `CursorTheme=Omarchy` so the greeter matches
+  (handy next to themed Plymouth on unencrypted installs).
 - **Default** tile — restores stock Adwaita.
 
 
@@ -137,11 +140,27 @@ Or from an existing checkout:
 omarchy plugin enable io.github.alxwolfenstein97.omacursor
 ```
 
-## Omarchy 4.6 note
+**Optional — SDDM login cursor** (greeter after you reach the login screen;
+encrypted installs still use Plymouth for the LUKS passphrase — no mouse there):
 
-Omarchy 4.6 uses greetd (Quickshell/Hyprland greeter) by default. OmaCursor
-themes the **user session pointer** (Hyprland/GTK/XCursor). The greeter keeps
-its own default/hidden cursor behavior; Plymouth is a boot splash (no pointer).
+```sh
+~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh --with-sddm
+```
+
+Password once. This does **more** than drop `CursorTheme=` into sddm.conf —
+Omarchy’s greeter is Wayland/Hyprland, and SDDM’s `CursorTheme` is ignored
+there ([sddm#1996](https://github.com/sddm/sddm/issues/1996)). Hyprland also
+falls back to `/usr/share/icons/default` (stock: Adwaita). OmaCursor therefore:
+
+- publishes `/usr/share/icons/Omarchy`
+- ships a **self-contained** `/usr/share/icons/default/cursors/` tree (does
+  **not** touch stock Adwaita)
+- installs `/etc/sddm/omacursor-hyprland.lua` with `hl.env` + `hyprctl setcursor`
+- overrides `CompositorCommand=` to `/usr/local/lib/omacursor/sddm-compositor`
+- sets passwordless `sudo -n /usr/local/lib/omacursor/sync-sddm` for later switches
+
+Log out once after `--with-sddm`. Greeter cursor theming works with that path —
+no Adwaita hijack required. Debug: `/var/log/omacursor-sddm.log`.
 
 **Needs (installer pulls these if missing):**
 
@@ -197,10 +216,10 @@ pointer updates live.
 ```sh
 omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
 # Appearance → Extenders → Cursor appears without a shell restart; carousel tiles warm (needs python-pillow)
-# Pick a loud theme; confirm the pointer updates in the user session
+# Pick a loud theme; confirm the surface updates (Hypr cursor; optional SDDM cursor — works if you log out through SDDM even on encrypted (Plymouth still owns LUKS))
 # plugin add alone + reboot → quiet restores wiring only; run install.sh / arm-all for deps/hooks
 # Parallel install.sh: shared Pillow flock; siblings only ask for their own missing pkgs
-# ./uninstall.sh → this TTY: cursor restored + optional itemized pkg drop
+# ./uninstall.sh → this TTY: cursor restored / SDDM torn down + optional itemized pkg drop
 # Skip pkg prompts (n) + disable → reinstall → uninstall again → answer y if you want drops
 # With mangohud/goverlay kept, Pillow drop may fail — fine; clear/uninstall still work without Pillow
 ```
@@ -210,15 +229,50 @@ omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
 | Action | What happens |
 |--------|----------------|
 | `omarchy plugin disable …` | Shell service stops. **Theme-set hook still runs** — cursors stay synced on every desktop theme flip. |
-| `./uninstall.sh` then disable / remove | Menu, hook, Hypr/env wiring, `Omarchy-{a,b}` slots, state/cache gone; stock Adwaita restored. Quiet Service only restores what was already armed — after wipe that’s nothing until a loud install. Optional TTY y/N for `pkg drop` of packages this install recorded pulling. |
+| `./uninstall.sh` then disable / remove | Menu, hook, Hypr/env wiring, `Omarchy-{a,b}` slots, state/cache gone; stock Adwaita restored. With `--with-sddm`, greeter wiring torn down too. Quiet Service only restores what was already armed — after wipe that’s nothing until a loud install. Optional TTY y/N for `pkg drop` of packages this install recorded pulling. |
 | `omarchy pkg drop python-pillow` | Optional — only if this install recorded pulling it; may fail/stay if something else still requires it. TTY uninstall prompts show why + `pacman Required By`. |
 | `omarchy pkg drop python-numpy` | Optional — only if this install recorded pulling it; may fail/stay if something else still requires it. |
 
 Teardown is ownership-aware: `environment.d/99-omacursor.conf`,
+`~/.config/hypr/omacursor-envs.lua`, the SDDM config files, and the `Omarchy*`
 icon trees are removed only when they carry OmaCursor's generated marker (or
 are an empty stub). A real `~/.local/share/icons/Omarchy` that predates
 OmaCursor is moved to `Omarchy-omacursor-prebak` on install and restored on
 revert instead of being deleted.
+
+The optional SDDM helper is hardened too: `--with-sddm` publishes only a
+user-owned OmaCursor theme found under `~/.local/share/icons`, rejects
+symlinks that escape that tree, and checks the cursor layout before copying
+anything to `/usr/share/icons`. A user-controlled `Omarchy` symlink can no
+longer make the root helper expose arbitrary files. The copy itself is
+fd-relative and uses `O_NOFOLLOW` at every level, so swapping a cursor file or
+directory for a symlink after validation cannot turn into a root file
+disclosure. Under `/var/lib/sddm/.icons` the helper opens each component the
+same way, moves a planted symlink aside instead of writing through it, and only
+chowns the tree it just staged — never a pre-existing live directory. A
+pre-existing greeter `cursors` tree and `index.theme` are kept at
+`cursors.omacursor-prebak` / `index.theme.omacursor-bak` and put back on
+revert; later user replacements are kept under timestamped names. Sync also
+resets the greeter's `.icons` / `default` parent ownership to root, so an
+older install cannot leave a greeter-writable parent behind. Each privileged
+copy is capped at 64 MiB and 30 seconds, so an oversized theme cannot fill the
+staging filesystem or keep the sync running indefinitely.
+
+Theme-set hooks are ownership-marked (`# omacursor:managed-hook v1`). A
+same-named hook from another project is never mistaken for ours: the installer
+backs it up to `omacursor.pre-omacursor.<timestamp>` before replacing it, and
+uninstall leaves it in place. Only a marked hook (or a pre-marker OmaCursor
+hook) is replaced or removed.
+
+Quiet Service install (`--quiet`): restores already-armed wiring only. Deps + menu consent come from interactive `install.sh`, `--yes`, or
+family `arm-all-family.sh`. Menu written only if `// omacursor:start` markers are
+missing; also scrubs orphan Extender rows for siblings removed without `uninstall.sh`.
+
+**Full wipe** — one shot (`--yes` skips pkg Y/n, ledger-only drops of packages this install recorded pulling (may fail and stay if something else still needs them — e.g. Goverlay after Pillow), and removes the plugin):
+
+```sh
+~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/uninstall.sh --yes
+```
 
 ## Limits, honestly
 
@@ -246,7 +300,14 @@ revert instead of being deleted.
   `gsettings` do not reach them. Same class of problem as Steam.
 - **Plymouth / encrypted installs** — the LUKS passphrase screen has no mouse
   cursor. OmaCursor cannot theme that; use Appearance → Unlock / Plymouth for the
-  chrome.
+  chrome. SDDM greeter cursor still works on encrypted boxes if you log out and
+  come back through SDDM (same `--with-sddm` path as unencrypted).
+- **SDDM Wayland** — `[Theme] CursorTheme=` alone does nothing for Omarchy’s
+  Hyprland greeter. `--with-sddm` overrides `CompositorCommand`, sets
+  `hyprctl setcursor`, and ships self-contained default cursors. **Never
+  hijacks Adwaita** — that was tried once, broke GTK/Qt with an inherit loop,
+  and is gone.
+- **First greeter start** — log out once after `--with-sddm`.
 
 If you barely switch themes: pick something you like, reboot once, and stop
 worrying about live reload edge cases.
