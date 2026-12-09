@@ -54,7 +54,6 @@ shapes and palette without writing icon dirs.
 - **Legacy 4.5-era SDDM cleanup** — not installed on 4.6. If an older OmaCursor install left owned SDDM artifacts behind, install/uninstall cleans them up (ownership-aware, `sudo -n` only, manual fallback).
 - **Default** tile — restores stock Adwaita.
 
-
 ## Marketplace consent (hooks & Appearance menu)
 
 Installing the plugin only drops the code. Appearance menu rows and theme-set hooks
@@ -109,13 +108,10 @@ Optional OCD wipe of the notes themselves:
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.chroma/tools/wipe-all-family.sh --purge-tombstones
 ```
 
-
 Interactive `./install.sh` still asks [Y/n] if you prefer. Quiet shell restarts
 only restore what you already armed. `./uninstall.sh --yes` is a full wipe for
 that plugin (same teardown family wipe runs); without `--yes` you get TTY
 prompts for optional package drops.
-
-
 
 ## Install
 
@@ -189,18 +185,6 @@ Writing into a single `Omarchy` directory and calling `setcursor Omarchy`
 again would keep serving stale pixels until a cold start. Alternating
 `Omarchy-a` / `Omarchy-b` makes every apply a *new* theme name so the
 pointer updates live.
-
-## Omarchy 4.6 smoke test
-
-```sh
-omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh --yes
-# Appearance → Extenders → Cursor appears; carousel tiles warm (needs python-pillow)
-# Pick a loud theme; confirm the pointer updates in the user session
-# Switch desktop theme; confirm cursor follows (theme-set hook armed)
-# Pick Default; confirm stock Adwaita returns
-# Old 4.5-era SDDM-only case: upgrade cleans OmaCursor-owned SDDM artifacts
-```
 
 ## Disable vs remove
 
