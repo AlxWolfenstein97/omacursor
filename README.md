@@ -41,6 +41,7 @@ shapes and palette without writing icon dirs.
 
 - **Appearance → Extenders → Cursor** in the Omarchy menu — same image-picker flow as other Omarchy Appearance screens.
 - **Live theme discovery** — every Omarchy theme with a `colors.toml`.
+  Stock themes built for other hardware are hidden, matching `omarchy theme list`.
 - **Mockups** — all unique Adwaita states in a small-icon grid on themed
   chrome, colored from that theme’s accent / foreground / backgrounds.
 - **Real cursors** — stock Adwaita XCursor files remapped (fill → accent,
