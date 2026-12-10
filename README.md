@@ -1,288 +1,189 @@
 # OmaCursor
 
-**Omarchy themes your desktop. OmaCursor carries the same palette into the
-pointer — mockup previews in the Appearance menu, then a real Adwaita recolor Hyprland
-and GTK can load.**
+**Omarchy themes almost everything, but the mouse pointer stays plain black
+and white Adwaita. OmaCursor paints the pointer in your theme's colors and
+keeps it in step every time you switch themes, live, with no reboot.**
 
-![OmaCursor on Hackerman — live Adwaita recolor on an empty workspace](preview.png)
-
-Stock Omarchy themes most of the desktop, but the mouse cursor stays default Adwaita in every theme. Your desktop
-wears Hackerman neon; the pointer still looks like a stock GNOME install.
-
-OmaCursor closes that gap with a labelled
-image picker, one mockup per installed theme, and an apply step that writes
-what the compositor understands. Pick once, or let `omarchy theme set` keep
-cursors in lockstep forever after.
-
-![Appearance → Extenders → Cursor mockup for Hackerman — same palette, picker art](mockup.png)
-
-## Goals (and honest limits)
-
-These plugins extend Omarchy’s theme system **without requiring theme
-authors — or you — to ship anything extra**. Official themes, your forks, and
-third-party installs all work as long as they have a `colors.toml`. That
-“every theme” contract is intentional: once the desktop can follow farther,
-making *another* theme is more worth it. Longer origin / stop-line:
-[Chroma](https://github.com/AlxWolfenstein97/chroma).
-
-| Goal | What that means here |
-|------|----------------------|
-| Zero extra assets | No per-theme cursor packs. Colors come from `colors.toml` alone. |
-| Extreme compatibility | Stock + user + foreign themes all appear in the picker automatically. |
-| Illustrative mockups | Dense Catppuccin-style grid of every unique Adwaita state, recolored with the same map as apply. **Not** live captures. |
-| Carousel-safe | Mockups are 1536×864 with ~8% side inset so the Appearance tile crop does not shave the subject. |
-| Snappy pickers | Mockups warm in parallel across CPU cores, **skip unchanged** `colors.toml` tiles, and vectorize Adwaita remaps with NumPy. Reopen is fast because unchanged PNGs are skipped and no full XCursor theme is baked per tile. |
-
-A full XCursor bake per theme just for the carousel would be wasted work. The
-applied `Omarchy` cursor theme *is* that bake; picker art samples the same
-shapes and palette without writing icon dirs.
-
-## What you get
-
-- **Appearance → Extenders → Cursor** in the Omarchy menu — same image-picker flow as other Omarchy Appearance screens.
-- **Live theme discovery** — every Omarchy theme with a `colors.toml`.
-  Stock themes built for other hardware are hidden, matching `omarchy theme list`.
-- **Mockups** — all unique Adwaita states in a small-icon grid on themed
-  chrome, colored from that theme’s accent / foreground / backgrounds.
-- **Real cursors** — stock Adwaita XCursor files remapped (fill → accent,
-  outline → theme background, as Catppuccin's own cursors do; a theme whose
-  accent is under 3:1 against its background gets the highest-contrast ink
-  instead) into alternating
-  `~/.local/share/icons/Omarchy-{a,b}/` slots (live reload without reboot).
-- **Apply wiring** — `hyprctl setcursor` (bounce via Adwaita), `XCURSOR_THEME`
-  via Hyprland env + `environment.d` + user systemd, and
-  `org.gnome.desktop.interface cursor-theme`.
-- **theme-set hook** — `omarchy theme set …` keeps cursors in step. The shell
-  service restores the hook at login if you armed it.
-- **Default** tile — restores stock Adwaita.
-- **Theme mixing** — pick a different theme than the desktop's (or Default)
-  and the pointer keeps it through desktop theme switches. Pick the desktop's
-  own theme, or run `omacursor follow`, and it follows the desktop again.
-
-## Marketplace consent (hooks & Appearance menu)
-
-Installing the plugin only drops the code. Appearance menu rows and theme-set hooks
-edit your Omarchy config, so they stay **opt-in**.
-
-**Fast path (no prompts)** — from your home folder:
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh --yes
-```
-
-`--yes` means: I consent — arm everything this plugin supports, skip Y/n. Interactive `./install.sh` (no `--yes`) still asks — Workshop-safe; `--yes` / arm-all are optional shortcuts.
-Same for the small helpers: `./tools/install-style-menu.sh --yes` /
-`./tools/install-theme-hook.sh --yes`.
-
-**Arm the whole family in one shot** (arms only what’s already installed — omit any `plugin add` you don’t want):
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.chroma/tools/arm-all-family.sh
-```
-
-**Full wipe (this plugin)** — same ease as `install.sh --yes`
-(full teardown + `plugin remove`; ledger-only `pkg drop` — only packages this install
-recorded pulling; pre-existing deps stay; drop may fail and the package stays if something
-else still needs it — e.g. another package you installed later still depends on it — that’s fine):
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/uninstall.sh --yes
-```
-
-**Wipe the whole family** (runs each plugin’s `uninstall.sh --yes` — same full
-teardown as a single-plugin wipe; ledger-only pkg drops, no blanket shared-dep sweep —
-drop may fail and stay if something else still requires the package):
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.chroma/tools/wipe-all-family.sh
-# optional OCD: add --purge-tombstones (see Tombstones below)
-```
-
-### Tombstones (after wipe)
-
-Harmless sticky note at `~/.local/state/omarchy/<plugin>/uninstalled`. The next
-install (quiet or loud) uses it to clear same-session `/run` package-prompt
-stamps / shared Pillow claims, then deletes the note. Logout/reboot clears those
-stamps anyway. The menu entry stays off after wipe because armed state is gone — not
-because of the stone. Normal boom-out → loud boom-in (arm-all) does **not** need
-`--purge-tombstones`.
-
-Optional OCD wipe of the notes themselves:
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.chroma/tools/wipe-all-family.sh --purge-tombstones
-```
-
-Interactive `./install.sh` still asks [Y/n] if you prefer. Quiet shell restarts
-only restore what you already armed. `./uninstall.sh --yes` is a full wipe for
-that plugin (same teardown family wipe runs); without `--yes` you get TTY
-prompts for optional package drops.
+![OmaCursor on Hackerman: the recolored pointer on an empty workspace](preview.png)
 
 ## Install
 
-Workshop-style one paste (enable + integrate; installer asks [Y/n]):
+OmaCursor is on the [Omarchy plugin marketplace](https://plugins.omarchy.org/plugin.html?id=io.github.alxwolfenstein97.omacursor)
+as a manual setup. Paste this into a terminal:
 
 ```bash
 omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh
 ```
 
-That clones into `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor` and arms hooks and the Appearance menu after you
-confirm. Skip prompts: `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh --yes`.
+The second line asks before it adds a Cursor entry to your Appearance menu
+and keeps the pointer in step with theme switches. If Pillow
+(`python-pillow`, which draws the picker's pictures) or NumPy
+(`python-numpy`, which makes recoloring fast) isn't installed yet, it offers
+to install them too. Then it paints the pointer for your current theme. Add
+`--yes` to answer yes to everything.
 
-Or from an existing checkout:
+## Use it
 
-```bash
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh
-omarchy plugin enable io.github.alxwolfenstein97.omacursor
-```
+- **Switch themes as usual.** The pointer picks up the new colors on its own.
+- **Pick a look by hand** in **Appearance > Extenders > Cursor**. It's the
+  same image picker as Theme and Background, with one picture per installed
+  theme showing every pointer shape in that theme's colors.
+- **Mix themes.** Pick a different theme there than your desktop's, and the
+  pointer keeps it when you change the desktop theme. Pick your desktop's own
+  theme again to follow it once more.
+- **Go back to stock** with the **Default** picture at the start of the
+  picker.
 
-**Legacy SDDM login cursor (removed / unsupported on Omarchy 4.6)**
-Omarchy 4.6 uses greetd by default. OmaCursor no longer installs SDDM greeter cursor wiring.
-On install/upgrade (including quiet/service runs), OmaCursor performs a one-off, ownership-aware cleanup of old OmaCursor-owned SDDM artifacts (sudoers/helper/config/owned icon state) when detected. Noninteractive runs use `sudo -n` only (no hang); if privileges aren’t available it prints a manual cleanup command.
-Fallback: `./uninstall.sh --yes` then reinstall.
+![The picker picture for Hackerman: every pointer shape, recolored](mockup.png)
 
-**Needs (installer pulls these if missing):**
+The inside of the pointer takes the theme's accent color and the outline
+takes its background, the way Catppuccin's own cursors are made. If a theme's
+accent is too close to its background to see, the outline uses whichever of
+the theme's colors stands out most instead.
 
-| Package | Why |
-|---------|-----|
-| `python-pillow` | Draws the Appearance → Extenders → Cursor mockup PNGs (Pillow). Without it the carousel is empty / broken on first open. |
-| `python-numpy` | Vectorizes Adwaita fill→outline remaps for mockups and apply so cold warm / theme flips stay fast. Pure-Python fallback if somehow missing. |
+## Turn it off or remove it
 
-**Already on Omarchy:** `adwaita-cursors` (stock pointer shapes). OmaCursor only
-recolors those — the installer does **not** pull a duplicate cursor package.
-NumPy is **not** an Omarchy dep either; we pull it ourselves so every install
-gets the fast remap path (not only boxes that already have MangoHud / matplotlib).
+| You want to | Do this |
+|-------------|---------|
+| Put the stock pointer back | Pick **Default** in the picker, or run `omacursor revert` |
+| Remove OmaCursor completely | `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/uninstall.sh --yes` |
 
-Also uses Omarchy’s image picker (`omarchy-menu-images`). Order matters: Pillow
-+ NumPy first, then background mockup warm — `install.sh` does that for you.
+Removing it puts the stock Adwaita pointer back first.
 
-## How it works
+## Good to know
 
-1. `bin/omacursor-switcher` renders PNG mockups into
-   `~/.cache/omarchy/omacursor/previews/`, then opens `omarchy-menu-images`
-   with `--selected` pointing at the *current* PNG (so the carousel remembers).
-2. On selection / `theme-set`, `omacursor-set` remaps Adwaita into the
-   **inactive** slot (`Omarchy-a` ↔ `Omarchy-b`). Hyprland caches cursors by
-   theme *name* — overwriting the same folder never reloads until reboot, which
-   is why we flip the name and bounce via Adwaita.
-3. Apply points Hyprland / GNOME / `environment.d` / the session env at the
-   new slot. A stable `Omarchy` symlink always points at the active slot.
-4. `~/.config/omarchy/hooks/theme-set.d/omacursor` runs `omacursor sync` after
-   every desktop theme change (it keeps a pinned theme). The shell service runs
-   once at login to restore that hook, and does a first sync on a new install.
+Pointers are cached in a lot of places, so a few things lag behind a switch:
 
-CLI:
+- **Some apps keep the old pointer until you leave their window.** Move the
+  mouse out of the window and back in.
+- **Steam keeps the pointer it started with.** Quit it fully from the tray
+  and open it again.
+- **Apps started with `sudo` or `pkexec`** keep the pointer from when they
+  started.
+- **The login screen and boot splash** keep Omarchy's own look. OmaCursor
+  only themes your desktop session.
+- **Stuck on one shape** (always the arrow, or the busy spinner when nothing
+  is loading)? This can happen after a big update or a lot of shell restarts.
+  Switch the cursor or desktop theme back and forth once or twice and it
+  clears.
+
+If you rarely switch themes, pick one you like and reboot once: then none of
+the above comes up.
+
+## Siblings
+
+Same idea for other apps: [OmaHud](https://github.com/AlxWolfenstein97/omahud),
+[OmaOBS](https://github.com/AlxWolfenstein97/omaobs),
+[OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
+[OmaVT](https://github.com/AlxWolfenstein97/omavt),
+[OmaOffice](https://github.com/AlxWolfenstein97/omaoffice) and
+[Chroma](https://github.com/AlxWolfenstein97/chroma). Chroma's README tells the
+longer story of the family.
+
+<details>
+<summary><strong>How it works</strong> (for marketplace review and the curious)</summary>
+
+### What it writes
+
+- **The recolored pointer**, built from the stock Adwaita cursor files that
+  Omarchy already has (`adwaita-cursors`; nothing extra is installed), into
+  `~/.local/share/icons/Omarchy-a` or `Omarchy-b`. Each apply writes the slot
+  that isn't in use, because Hyprland caches pointers by theme name: reusing
+  one name would keep the old pixels until a reboot. A stable `Omarchy`
+  symlink points at the active slot. If you already had a real
+  `~/.local/share/icons/Omarchy` folder, it's moved to
+  `Omarchy-omacursor-prebak` and moved back by `omacursor revert`.
+- **Where the pointer theme is set:**
+  - `hyprctl setcursor`, once through Adwaita and then to the new slot, so
+    the change shows live;
+  - `XCURSOR_THEME` in `~/.config/hypr/omacursor-envs.lua`, loaded from
+    `~/.config/hypr/hyprland.lua` between `-- omacursor:start` markers;
+  - `XCURSOR_THEME` in `~/.config/environment.d/99-omacursor.conf`;
+  - `XCURSOR_THEME` and `XCURSOR_SIZE` in the user systemd and D-Bus
+    environment;
+  - GNOME's `cursor-theme` and `cursor-size` settings, for GTK apps.
+- **The Appearance menu entry**, between `// omacursor:start` markers. Install
+  keeps the Extenders in one order (`Cursor`, `OBS`, `Boot`, `VT`, `HUD`,
+  `LibreOffice`) under a shared lock, and removes leftover rows of siblings
+  whose folder was deleted without their uninstaller.
+- **A theme-set hook** at `~/.config/omarchy/hooks/theme-set.d/omacursor`,
+  marked `# omacursor:managed-hook v1`. A same-named hook from someone else is
+  backed up to `omacursor.pre-omacursor.<timestamp>` before it's replaced, and
+  left alone on uninstall.
+- **Picker pictures** in `~/.cache/omarchy/omacursor/previews/`.
+
+Files are only removed when they carry OmaCursor's markers: generated icon
+folders say "OmaCursor recolor" in their `index.theme`.
+
+### Pictures
+
+Each picture is drawn with Pillow: a window on the theme's first wallpaper,
+framed by Hyprland's 2 px border in the theme's active-border color (as in
+Omarchy 4.6.1's own theme previews), holding every distinct Adwaita shape
+recolored with the same map the real pointer uses. They're illustrations,
+not captures. Pictures render in parallel and skip themes whose `colors.toml`
+and wallpaper haven't changed: reopening with nothing changed takes about
+60 ms. Stock themes made for other hardware are left out, as in
+`omarchy theme list`.
+
+### Older installs
+
+OmaCursor on Omarchy 4.5 could also theme the SDDM login screen. Omarchy 4.6
+uses greetd, so that's gone. Install and uninstall clean up anything an old
+OmaCursor left for SDDM (its sudoers rule, helper, config and icons), using
+`sudo -n` so they never hang; if that isn't allowed they print the command to
+run by hand.
+
+### Setup, consent and removal
+
+`omarchy plugin add` only copies the code. The menu entry and the hook change
+your Omarchy config, so `install.sh` asks first; `--yes` answers yes to both.
+When the shell starts, OmaCursor's service only restores what you already
+agreed to. Family shortcuts live in Chroma:
+`chroma/tools/arm-all-family.sh` sets up every installed sibling, and
+`chroma/tools/wipe-all-family.sh` runs each one's `uninstall.sh --yes`.
+
+`uninstall.sh --yes` reverts to stock Adwaita, removes the menu entry, hook,
+environment files, icon slots, cache and state, removes Pillow and NumPy only
+if this install pulled them in and nothing else needs them, then removes the
+plugin. Without `--yes` it asks about the packages in the terminal. It leaves
+a small note at `~/.local/state/omarchy/omacursor/uninstalled` that the next
+install reads and deletes; `wipe-all-family.sh --purge-tombstones` removes the
+notes too.
+
+`omarchy plugin disable` stops the shell service only: the theme-set hook
+keeps syncing the pointer until you uninstall.
+
+### Command line
 
 ```sh
-omacursor list
-omacursor preview              # warm all mockups
-omacursor switcher             # picker → prints slug
-omacursor set tokyo-night      # generate + apply (live); pins unless it's the desktop's theme
+omacursor list                 # themes with a colors.toml
+omacursor set tokyo-night      # build and apply; pins unless it's the desktop's theme
 omacursor follow               # stop pinning, follow the desktop
 omacursor sync                 # apply the pin, or the desktop's theme
-omacursor current
 omacursor revert               # back to stock Adwaita, unpinned
-```
-
-## Why apply alternates Omarchy-a / Omarchy-b
-
-Hyprland (and libxcursor) key the in-memory cursor cache on the theme name.
-Writing into a single `Omarchy` directory and calling `setcursor Omarchy`
-again would keep serving stale pixels until a cold start. Alternating
-`Omarchy-a` / `Omarchy-b` makes every apply a *new* theme name so the
-pointer updates live.
-
-## Disable vs remove
-
-| Action | What happens |
-|--------|----------------|
-| `omarchy plugin disable …` | Shell service stops. **Theme-set hook still runs** — cursors stay synced on every desktop theme flip. |
-| `./uninstall.sh` then disable / remove | Menu, hook, Hypr/env wiring, `Omarchy-{a,b}` slots, state/cache gone; stock Adwaita restored. Legacy OmaCursor-owned SDDM artifacts (if any old install left them) are cleaned during install/uninstall when detected. Quiet Service only restores what was already armed — after wipe that’s nothing until a loud install. Optional TTY y/N for `pkg drop` of packages this install recorded pulling. |
-| `omarchy pkg drop python-pillow` | Optional — only if this install recorded pulling it; may fail/stay if something else still requires it. TTY uninstall prompts show why + `pacman Required By`. |
-| `omarchy pkg drop python-numpy` | Optional — only if this install recorded pulling it; may fail/stay if something else still requires it. |
-
-Teardown is ownership-aware: `environment.d/99-omacursor.conf` and related Hypr env files are removed only when they carry OmaCursor markers. Icon trees are removed only when they carry OmaCursor's generated marker (or are an empty stub). A real `~/.local/share/icons/Omarchy` that predates OmaCursor is moved to `Omarchy-omacursor-prebak` on install and restored on revert instead of being deleted.
-
-Theme-set hooks are ownership-marked (`# omacursor:managed-hook v1`). A
-same-named hook from another project is never mistaken for ours: the installer
-backs it up to `omacursor.pre-omacursor.<timestamp>` before replacing it, and
-uninstall leaves it in place. Only a marked hook (or a pre-marker OmaCursor
-hook) is replaced or removed.
-
-Quiet Service install (`--quiet`): restores already-armed wiring only. Deps + menu consent come from interactive `install.sh`, `--yes`, or
-family `arm-all-family.sh`. Menu written only if `// omacursor:start` markers are
-missing; also scrubs orphan Extender rows for siblings removed without `uninstall.sh`.
-
-**Full wipe** — one shot (`--yes` skips pkg Y/n, ledger-only drops of packages this install recorded pulling (may fail and stay if something else still needs them), and removes the plugin):
-
-```sh
-~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/uninstall.sh --yes
-```
-
-## Limits, honestly
-
-- **Some apps keep the previous pointer until you leave the window** — after a
-  cursor or desktop theme switch, a few clients only pick up the new theme
-  when the pointer enters another window (or the same window again). Nudge
-  the mouse across a window edge; not an OmaCursor bug, just how those apps
-  cache the shape.
-- **Stuck on the pointer shape after a big kernel (or similar) update** —
-  cursor still visible, but every hover stays the default arrow. Swap Appearance → Extenders →
-  Cursor (or the desktop theme) back and forth once or twice; it usually
-  heals itself. Same class of compositor/cursor-cache weirdness as the
-  window-edge nudge above.
-- **Stuck on the busy/spinner cursor while nothing is loading** — seen after
-  a stretch of shell reloads / plugin tinkering (AI work, install loops, lots
-  of `omarchy restart shell`). Pointer sits on the progress/wait shape with no
-  app actually busy. Same fix: swap Appearance → Extenders → Cursor or the desktop theme a
-  couple of times and it clears. More of a “reload the session too hard”
-  quirk than a normal daily-driver one.
-- **Steam** — locks the cursor theme it saw at launch. After an Appearance → Extenders → Cursor
-  (or desktop theme) switch, tray-quit Steam fully and reopen; otherwise you
-  get a mix of old and new. Not much to fix on our side.
-- **Root / elevated apps** — `sudo` / `pkexec` GUIs keep whatever cursor was
-  current at boot (or when that process tree started). Session `hyprctl` /
-  `gsettings` do not reach them. Same class of problem as Steam.
-- **Plymouth / boot / greeter** — on Omarchy 4.6 the login greeter cursor is intentionally hidden by default. OmaCursor themes the user session pointer (Hyprland/GTK/XCursor) and does not patch Omarchy-owned greeter/Plymouth config. Boot/login surfaces keep their stock Omarchy behavior.
-
-If you barely switch themes: pick something you like, reboot once, and stop
-worrying about live reload edge cases.
-
-## Why not just sync in the background?
-
-Rewriting GTK theme files is cheap. Cursors are different: applying one means rebuilding XCursor files and switching the live pointer theme. The Appearance picker lets you
-*see* the recolor across every installed theme before living with it, faster
-than flipping themes manually just to judge the pointer. Mockups warm across
-CPU cores, skip unchanged `colors.toml` tiles, and vectorize remaps with NumPy
-so a reopen with nothing changed takes well under a tenth of a second. The theme-set
-hook still keeps cursors in sync after you pick (or on first install).
-
-## Check
-
-```sh
+omacursor preview              # draw every picture
+omacursor switcher             # open the picker, print the chosen theme
+omacursor current              # the theme last applied
 bash ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/check.sh
 ```
 
-`tests/parity.py` checks the Catppuccin themes against
-[catppuccin/cursors](https://github.com/catppuccin/cursors) (inner = accent,
-border = base), the outline contrast of every stock theme, and the colors of a
-real recolored Adwaita cursor. CI runs it on every push.
+`check.sh` also runs `tests/parity.py`, which checks the Catppuccin themes
+against [catppuccin/cursors](https://github.com/catppuccin/cursors) (inside =
+accent, outline = base), the outline contrast of every stock theme, and the
+colors of a real recolored cursor. CI runs it on every push.
 
-## Credits
+### Credits
 
-- Sibling extenders: [OmaOBS](https://github.com/AlxWolfenstein97/omaobs),
-  [OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
-  [OmaVT](https://github.com/AlxWolfenstein97/omavt),
-  [OmaHud](https://github.com/AlxWolfenstein97/omahud),
-  [Chroma](https://github.com/AlxWolfenstein97/chroma),
-  [OmaOffice](https://github.com/AlxWolfenstein97/omaoffice).
-- [OMCP](https://github.com/btsouth/omarchy-omcp) — MCP desktop bridge (themes,
-  workspaces, screenshots, …). Helped land the Hackerman preview shot here.
-- [Omarchy](https://omarchy.org/) — theme pipeline, Appearance menu image picker, and
-  `theme-set` hooks this plugin hooks into.
-- Stock shapes from GNOME’s Adwaita cursors (`adwaita-cursors`).
+- [OMCP](https://github.com/btsouth/omarchy-omcp), the MCP desktop bridge,
+  helped take the Hackerman screenshot.
+- GNOME's Adwaita cursors: the shapes.
+- [Omarchy](https://omarchy.org/): the theme pipeline, image picker and
+  `theme-set` hooks.
+
+</details>
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
