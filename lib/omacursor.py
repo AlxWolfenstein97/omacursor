@@ -25,6 +25,10 @@ from typing import Any
 
 import omakit
 from omakit import (
+    active_border_colors,
+    first_wallpaper,
+    paint_wallpaper,
+    window_border,
     atomic_write,
     contrast_ratio,
     darken,
@@ -660,7 +664,7 @@ def try_font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 # Bump when render_mockup chrome / grid changes so cached tiles re-draw.
-MOCKUP_LAYOUT_VERSION = "3"
+MOCKUP_LAYOUT_VERSION = "4"
 
 
 def _preview_fingerprint(slug: str) -> str:
@@ -668,7 +672,11 @@ def _preview_fingerprint(slug: str) -> str:
         return f"layout:{MOCKUP_LAYOUT_VERSION}|default"
     directory = theme_dir(slug)
     colors = (directory / "colors.toml") if directory else None
-    return f"layout:{MOCKUP_LAYOUT_VERSION}|colors:{_input_token(colors)}"
+    wall = first_wallpaper(directory)
+    return (
+        f"layout:{MOCKUP_LAYOUT_VERSION}|colors:{_input_token(colors)}"
+        f"|wall:{wall.name if wall else ''}:{_input_token(wall) if wall else ''}"
+    )
 
 
 # Catppuccin-style dense grid: every unique Adwaita state (symlinks collapsed).
@@ -798,10 +806,18 @@ def _recolor_rgba(
     return Image.fromarray(out, "RGBA")
 
 
-def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = MOCKUP_SIZE) -> Path:
-    """Catppuccin-style grid of recolored Adwaita states (same map as apply)."""
+def render_mockup(
+    palette: dict[str, Any],
+    dest: Path,
+    size: tuple[int, int] = MOCKUP_SIZE,
+    wallpaper: Path | None = None,
+    border: list[tuple[int, int, int]] | None = None,
+) -> Path:
+    """Catppuccin-style grid of recolored Adwaita states (same map as apply),
+    in a window on the theme's own desktop like Omarchy's theme previews."""
     w, h = size
     img = Image.new("RGB", size, hex_to_rgb(palette["desktop"]))
+    paint_wallpaper(img, wallpaper, hex_to_rgb(palette["desktop"]))
     draw = ImageDraw.Draw(img)
     font_sm = try_font(22)
     font_md = try_font(28)
@@ -824,13 +840,8 @@ def render_mockup(palette: dict[str, Any], dest: Path, size: tuple[int, int] = M
     )
 
     win = (margin_x + 40, margin_y + 80, w - margin_x - 40, h - margin_y - 40)
-    draw.rounded_rectangle(
-        win,
-        radius=16,
-        fill=hex_to_rgb(palette["window"]),
-        outline=hex_to_rgb(palette["window_border"]),
-        width=3,
-    )
+    draw.rectangle(win, fill=hex_to_rgb(palette["window"]))
+    window_border(img, win, border or [hex_to_rgb(palette["window_border"])])
     draw.rectangle(
         (win[0] + 2, win[1] + 2, win[2] - 2, win[1] + 48),
         fill=hex_to_rgb(palette["panel"]),
@@ -882,7 +893,12 @@ def generate_preview(slug: str, *, force: bool = False) -> Path:
     if not force and _preview_fresh(dest, fp):
         return dest
     palette = palette_from_theme(slug)
-    render_mockup(palette, dest)
+    directory = theme_dir(slug) if slugify(slug) != "default" else None
+    render_mockup(
+        palette, dest,
+        wallpaper=first_wallpaper(directory),
+        border=active_border_colors(directory) if directory else None,
+    )
     _write_preview_meta(dest, fp)
     return dest
 
