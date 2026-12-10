@@ -887,13 +887,6 @@ def generate_preview(slug: str, *, force: bool = False) -> Path:
     return dest
 
 
-def bust_image_picker_cache(preview_root: Path) -> None:
-    omakit.bust_image_picker_cache(
-        preview_root,
-        Path(os.environ.get("OMACURSOR_IMAGE_SELECTOR_CACHE", home() / ".cache/omarchy/image-selector")),
-    )
-
-
 def default_palette() -> dict[str, Any]:
     """Stock Adwaita black/white — the picker tile for reverting to default."""
     return {
@@ -986,7 +979,6 @@ def warm_previews(slugs: list[str] | None = None) -> int:
                 fut.result()
             except Exception as error:  # noqa: BLE001
                 note(f"preview {label}: {error}")
-    bust_image_picker_cache(preview_root)
     return 0
 
 
@@ -1154,10 +1146,8 @@ def cmd_switcher(_: argparse.Namespace) -> int:
     except Exception as error:  # noqa: BLE001
         note(f"preview default: {error}")
 
-    # warm_previews() already busts the rows cache when it writes a tile, and
-    # omarchy-menu-images notices a changed preview file by size/mtime. An
-    # unconditional bust here threw away the rows on every open, turning a
-    # 9 ms cached scan into a full rebuild each time.
+    # omarchy-menu-images notices a re-rendered tile by its size and mtime and
+    # makes a fresh thumbnail for that tile alone, so nothing to invalidate.
     cmd = [
         "omarchy-menu-images",
         # Our tiles are already 1536×864. Let the picker draw them immediately
