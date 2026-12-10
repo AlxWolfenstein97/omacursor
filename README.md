@@ -52,9 +52,8 @@ shapes and palette without writing icon dirs.
 - **Apply wiring** — `hyprctl setcursor` (bounce via Adwaita), `XCURSOR_THEME`
   via Hyprland env + `environment.d` + user systemd, and
   `org.gnome.desktop.interface cursor-theme`.
-- **theme-set hook + service safety net** — `omarchy theme set …` keeps
-  cursors in step; the shell service retries if a switch somehow skips the hook.
-- **Legacy 4.5-era SDDM cleanup** — not installed on 4.6. If an older OmaCursor install left owned SDDM artifacts behind, install/uninstall cleans them up (ownership-aware, `sudo -n` only, manual fallback).
+- **theme-set hook** — `omarchy theme set …` keeps cursors in step. The shell
+  service restores the hook at login if you armed it.
 - **Default** tile — restores stock Adwaita.
 - **Theme mixing** — pick a different theme than the desktop's (or Default)
   and the pointer keeps it through desktop theme switches. Pick the desktop's
@@ -170,8 +169,8 @@ Also uses Omarchy’s image picker (`omarchy-menu-images`). Order matters: Pillo
 3. Apply points Hyprland / GNOME / `environment.d` / the session env at the
    new slot. A stable `Omarchy` symlink always points at the active slot.
 4. `~/.config/omarchy/hooks/theme-set.d/omacursor` runs `omacursor sync` after
-   every desktop theme change (it keeps a pinned theme); the shell service is a
-   safety net.
+   every desktop theme change (it keeps a pinned theme). The shell service runs
+   once at login to restore that hook, and does a first sync on a new install.
 
 CLI:
 
@@ -256,7 +255,7 @@ Rewriting GTK theme files is cheap. Cursors are different: applying one means re
 *see* the recolor across every installed theme before living with it, faster
 than flipping themes manually just to judge the pointer. Mockups warm across
 CPU cores, skip unchanged `colors.toml` tiles, and vectorize remaps with NumPy
-so reopen feels like Omarchy’s stock art pickers. The theme-set
+so a reopen with nothing changed takes well under a tenth of a second. The theme-set
 hook still keeps cursors in sync after you pick (or on first install).
 
 ## Check
