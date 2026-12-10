@@ -278,8 +278,7 @@ real recolored Adwaita cursor. CI runs it on every push.
   [OmaHud](https://github.com/AlxWolfenstein97/omahud),
   [Chroma](https://github.com/AlxWolfenstein97/chroma).
 - [OMCP](https://github.com/btsouth/omarchy-omcp) — MCP desktop bridge (themes,
-  workspaces, screenshots, …). Helped land the Hackerman preview shot here:
-  `omarchy plugin add https://github.com/btsouth/omarchy-omcp --enable`
+  workspaces, screenshots, …). Helped land the Hackerman preview shot here.
 - [Omarchy](https://omarchy.org/) — theme pipeline, Appearance menu image picker, and
   `theme-set` hooks this plugin hooks into.
 - Stock shapes from GNOME’s Adwaita cursors (`adwaita-cursors`).
