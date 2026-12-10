@@ -124,7 +124,7 @@ if hook_is_ours "$hooks/omacursor"; then
 elif [[ -f $hooks/omacursor ]]; then
   note "keeping $hooks/omacursor (not an OmaCursor hook)"
 fi
-rm -f "$state/armed-theme-hook" "$state/armed-style-menu"
+rm -f "$state/armed-theme-hook" "$state/armed-style-menu" "$state/pin"
 
 # Only remove files/dirs OmaCursor generated, matching the ownership-marker
 # rule used for the SDDM paths. A user-edited replacement must survive.
