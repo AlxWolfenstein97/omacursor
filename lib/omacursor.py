@@ -184,6 +184,22 @@ def luma(color: str) -> float:
     return 0.299 * r + 0.587 * g + 0.114 * b
 
 
+def contrast_ratio(a: str, b: str) -> float:
+    """WCAG contrast ratio between two colors (1.0 to 21.0)."""
+    def lum(color: str) -> float:
+        out = []
+        for c in hex_to_rgb(color):
+            c = c / 255
+            out.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# WCAG's minimum for non-text shapes: below it the outline would blur into the fill.
+MIN_OUTLINE_CONTRAST = 3.0
+
+
 def on_color(base: str, candidates: list[str]) -> str:
     base_l = luma(base)
     return max(candidates, key=lambda c: abs(luma(c) - base_l))
@@ -321,21 +337,26 @@ def palette_from_theme(slug: str) -> dict[str, Any]:
     green = parse_hex(raw.get("green", ""), "#a6e3a1")
     yellow = parse_hex(raw.get("yellow", ""), "#f9e2af")
 
-    # Adwaita is black fill + white outline. Map fill → accent (identity),
-    # outline → high-contrast ink so the tip stays readable on any wallpaper.
+    # Adwaita is black fill + white outline. Map fill → accent and outline →
+    # the theme background, which is what Catppuccin's own cursors do (inner =
+    # accent, border = base). A theme whose accent sits too close to its
+    # background falls back to the highest-contrast ink instead.
     fill = accent
-    outline = on_color(
-        fill,
-        [
-            darker_background,
-            dark_background,
-            background,
-            bright_foreground,
-            foreground,
-            "#111111",
-            "#ffffff",
-        ],
-    )
+    if contrast_ratio(fill, background) >= MIN_OUTLINE_CONTRAST:
+        outline = background
+    else:
+        outline = on_color(
+            fill,
+            [
+                darker_background,
+                dark_background,
+                background,
+                bright_foreground,
+                foreground,
+                "#111111",
+                "#ffffff",
+            ],
+        )
     # Soft midtone for spinner/anti-alias mid-grays
     mid = mix(fill, outline, 0.45)
 
@@ -779,7 +800,7 @@ def try_font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
 MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 # Bump when render_mockup chrome / grid changes so cached tiles re-draw.
-MOCKUP_LAYOUT_VERSION = "2"
+MOCKUP_LAYOUT_VERSION = "3"
 
 
 def _input_token(path: Path | None) -> str:

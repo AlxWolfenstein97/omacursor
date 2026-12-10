@@ -45,7 +45,9 @@ shapes and palette without writing icon dirs.
 - **Mockups** — all unique Adwaita states in a small-icon grid on themed
   chrome, colored from that theme’s accent / foreground / backgrounds.
 - **Real cursors** — stock Adwaita XCursor files remapped (fill → accent,
-  outline → contrasting ink) into alternating
+  outline → theme background, as Catppuccin's own cursors do; a theme whose
+  accent is under 3:1 against its background gets the highest-contrast ink
+  instead) into alternating
   `~/.local/share/icons/Omarchy-{a,b}/` slots (live reload without reboot).
 - **Apply wiring** — `hyprctl setcursor` (bounce via Adwaita), `XCURSOR_THEME`
   via Hyprland env + `environment.d` + user systemd, and
@@ -257,6 +259,11 @@ hook still keeps cursors in sync after you pick (or on first install).
 ```sh
 bash ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/check.sh
 ```
+
+`tests/parity.py` checks the Catppuccin themes against
+[catppuccin/cursors](https://github.com/catppuccin/cursors) (inner = accent,
+border = base), the outline contrast of every stock theme, and the colors of a
+real recolored Adwaita cursor. CI runs it on every push.
 
 ## Credits
 

@@ -14,6 +14,8 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
 [[ -f $here/lib/omacursor.py ]] || bad "lib/omacursor.py missing"
 [[ -d /usr/share/icons/Adwaita/cursors ]] && pass "adwaita-cursors present" || bad "adwaita-cursors present"
 
+# Real Omarchy, saved before the fixture below replaces OMARCHY_PATH.
+real_omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/themes/fixture" "$tmp/icons" "$tmp/state" "$tmp/cache" \
@@ -71,6 +73,17 @@ export OMACURSOR_ICONS_DIR="$tmp/icons"
 export OMACURSOR_STATE_DIR="$tmp/state"
 export OMACURSOR_CACHE_DIR="$tmp/cache"
 export OMACURSOR_ADWAITA="$tmp/adwaita/cursors"
+
+if [[ -d $real_omarchy/themes/catppuccin ]]; then
+  if out=$(env -u OMACURSOR_ADWAITA python3 "$here/tests/parity.py" "$real_omarchy" "$here/lib" "$tmp/parity" 2>&1); then
+    pass "cursor colors match Catppuccin's cursors, outline contrast holds ($(grep -c '^ok' <<<"$out") checks)"
+  else
+    grep '^FAIL' <<<"$out" || printf '%s\n' "$out" | tail -5
+    bad "cursor parity"
+  fi
+else
+  printf 'skip cursor parity (no Omarchy at %s)\n' "$real_omarchy"
+fi
 
 if "$here/bin/omacursor" set fixture --quiet; then
   pass "set fixture"
