@@ -120,6 +120,26 @@ else
   bad "second set"
 fi
 
+# Theme mixing: a different theme pins; the desktop's own theme or `follow` unpins.
+mkdir -p "$tmp/.config/omarchy/themes/second"
+sed 's/^accent = .*/accent = "#33CC66"/' "$tmp/themes/fixture/colors.toml" >"$tmp/.config/omarchy/themes/second/colors.toml"
+"$here/bin/omacursor" set second --quiet
+[[ $(cat "$tmp/state/pin" 2>/dev/null) == second ]] && pass "picking another theme pins it" || bad "picking another theme pins it"
+"$here/bin/omacursor" sync --quiet
+[[ $("$here/bin/omacursor" current) == second ]] && pass "desktop sync keeps the pin" || bad "desktop sync keeps the pin"
+"$here/bin/omacursor" set default --quiet
+"$here/bin/omacursor" sync --quiet
+[[ $(cat "$tmp/state/pin" 2>/dev/null) == default && ! -L $tmp/icons/Omarchy ]] && pass "the Default tile pins stock Adwaita" || bad "the Default tile pins stock Adwaita"
+"$here/bin/omacursor" set fixture --quiet
+[[ ! -e $tmp/state/pin ]] && pass "picking the desktop theme unpins" || bad "picking the desktop theme unpins"
+"$here/bin/omacursor" set second --quiet
+"$here/bin/omacursor" follow --quiet
+[[ ! -e $tmp/state/pin && $("$here/bin/omacursor" current) == fixture ]] && pass "follow unpins and catches up" || bad "follow unpins and catches up"
+"$here/bin/omacursor" set second --quiet
+rm -r "$tmp/.config/omarchy/themes/second"
+"$here/bin/omacursor" sync --quiet
+[[ ! -e $tmp/state/pin && $("$here/bin/omacursor" current) == fixture ]] && pass "a removed pinned theme falls back to the desktop" || bad "a removed pinned theme falls back to the desktop"
+
 if "$here/bin/omacursor" preview fixture >/dev/null; then
   [[ -f $tmp/cache/previews/fixture.png ]] && pass "preview png" || bad "preview png"
 else

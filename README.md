@@ -56,6 +56,9 @@ shapes and palette without writing icon dirs.
   cursors in step; the shell service retries if a switch somehow skips the hook.
 - **Legacy 4.5-era SDDM cleanup** — not installed on 4.6. If an older OmaCursor install left owned SDDM artifacts behind, install/uninstall cleans them up (ownership-aware, `sudo -n` only, manual fallback).
 - **Default** tile — restores stock Adwaita.
+- **Theme mixing** — pick a different theme than the desktop's (or Default)
+  and the pointer keeps it through desktop theme switches. Pick the desktop's
+  own theme, or run `omacursor follow`, and it follows the desktop again.
 
 ## Marketplace consent (hooks & Appearance menu)
 
@@ -167,7 +170,8 @@ Also uses Omarchy’s image picker (`omarchy-menu-images`). Order matters: Pillo
 3. Apply points Hyprland / GNOME / `environment.d` / the session env at the
    new slot. A stable `Omarchy` symlink always points at the active slot.
 4. `~/.config/omarchy/hooks/theme-set.d/omacursor` runs `omacursor sync` after
-   every desktop theme change; the shell service is a safety net.
+   every desktop theme change (it keeps a pinned theme); the shell service is a
+   safety net.
 
 CLI:
 
@@ -175,10 +179,11 @@ CLI:
 omacursor list
 omacursor preview              # warm all mockups
 omacursor switcher             # picker → prints slug
-omacursor set tokyo-night      # generate + apply (live)
-omacursor sync                 # apply current desktop theme
+omacursor set tokyo-night      # generate + apply (live); pins unless it's the desktop's theme
+omacursor follow               # stop pinning, follow the desktop
+omacursor sync                 # apply the pin, or the desktop's theme
 omacursor current
-omacursor revert               # back to stock Adwaita
+omacursor revert               # back to stock Adwaita, unpinned
 ```
 
 ## Why apply alternates Omarchy-a / Omarchy-b
