@@ -13,21 +13,39 @@ from __future__ import annotations
 
 import argparse
 import json
-import multiprocessing as mp
 import os
-import re
 import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 import time
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-
+import omakit
+from omakit import (
+    atomic_write,
+    contrast_ratio,
+    darken,
+    ensure_extender_parent,
+    hex_to_rgb,
+    input_token as _input_token,
+    lighten,
+    mix,
+    normalize_style_extender_menu_order,
+    omarchy_path,
+    parse_hex,
+    pretty_name,
+    preview_fresh as _preview_fresh,
+    preview_meta_path as _preview_meta_path,
+    preview_pool as _preview_pool,
+    prewarm_picker_cache as _prewarm_picker_cache,
+    read_colors_toml,
+    remove_marked,
+    slugify,
+    write_preview_meta as _write_preview_meta,
+)
 
 
 class _PilProxy:
@@ -70,7 +88,6 @@ SLOT_B = "Omarchy-b"
 SLOTS = (SLOT_A, SLOT_B)
 ADWAITA_CURSORS = Path("/usr/share/icons/Adwaita/cursors")
 XCURSOR_IMAGE_TYPE = 0xFFFD0002
-HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
 MENU_START = "  // omacursor:start"
 MENU_END = "  // omacursor:end"
@@ -80,10 +97,6 @@ HYPR_END = "-- omacursor:end"
 
 def home() -> Path:
     return Path(os.environ.get("OMACURSOR_HOME", Path.home())).expanduser()
-
-
-def omarchy_path() -> Path:
-    return Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"))
 
 
 def plugin_dir() -> Path:
@@ -128,72 +141,9 @@ def note(msg: str) -> None:
     print(f"omacursor: {msg}", file=sys.stderr)
 
 
-def slugify(name: str) -> str:
-    cleaned = re.sub(r"<[^>]+>", "", name or "")
-    return cleaned.strip().lower().replace(" ", "-")
-
-
-def pretty_name(slug: str) -> str:
-    return re.sub(
-        r"(^|-)([a-z])",
-        lambda m: (" " if m.group(1) == "-" else "") + m.group(2).upper(),
-        slugify(slug),
-    )
-
-
-def parse_hex(value: str, fallback: str) -> str:
-    raw = (value or fallback).strip().strip('"').strip("'")
-    if not HEX_RE.match(raw):
-        raw = fallback
-    if not raw.startswith("#"):
-        raw = "#" + raw
-    return raw.lower()
-
-
-def hex_to_rgb(value: str) -> tuple[int, int, int]:
-    h = parse_hex(value, "#000000").lstrip("#")
-    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-
-
-def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
-    return "#{:02x}{:02x}{:02x}".format(*(max(0, min(255, int(c))) for c in rgb))
-
-
-def mix(a: str, b: str, t: float) -> str:
-    ar, ag, ab = hex_to_rgb(a)
-    br, bg, bb = hex_to_rgb(b)
-    return rgb_to_hex(
-        (
-            round(ar + (br - ar) * t),
-            round(ag + (bg - ag) * t),
-            round(ab + (bb - ab) * t),
-        )
-    )
-
-
-def lighten(color: str, amount: float) -> str:
-    return mix(color, "#ffffff", amount)
-
-
-def darken(color: str, amount: float) -> str:
-    return mix(color, "#000000", amount)
-
-
 def luma(color: str) -> float:
     r, g, b = hex_to_rgb(color)
     return 0.299 * r + 0.587 * g + 0.114 * b
-
-
-def contrast_ratio(a: str, b: str) -> float:
-    """WCAG contrast ratio between two colors (1.0 to 21.0)."""
-    def lum(color: str) -> float:
-        out = []
-        for c in hex_to_rgb(color):
-            c = c / 255
-            out.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
-        return 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
-    hi, lo = sorted((lum(a), lum(b)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 # WCAG's minimum for non-text shapes: below it the outline would blur into the fill.
@@ -205,105 +155,16 @@ def on_color(base: str, candidates: list[str]) -> str:
     return max(candidates, key=lambda c: abs(luma(c) - base_l))
 
 
-def atomic_write(path: Path, text: str, mode: int = 0o644) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        os.fchmod(fd, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
-
-def read_colors_toml(path: Path) -> dict[str, str]:
-    data: dict[str, str] = {}
-    text = path.read_text(encoding="utf-8")
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in stripped:
-            continue
-        key, _, value = stripped.partition("=")
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-        if key:
-            data[key] = value
-    return data
-
-
 def theme_dir(slug: str) -> Path | None:
-    slug = slugify(slug)
-    for root in (paths()["user_themes"], paths()["stock_themes"]):
-        candidate = root / slug
-        if (candidate / "colors.toml").is_file():
-            return candidate
-    return None
-
-
-def _theme_available(entry: Path, root: Path) -> bool:
-    """Respect Omarchy's hardware-only gate for stock themes.
-
-    A built-in theme for another machine ships a ``hardware`` file listing the
-    device-tree compatible strings it targets (for example the ARM-only
-    anduril-bluechip theme).  Omarchy's own ``omarchy theme list`` hides those;
-    extenders scan the stock theme directory directly and must apply the same
-    gate so they never offer a theme that cannot work here.  User themes are
-    never gated: dropping one in ~/.config/omarchy/themes is an explicit choice.
-    """
-    hardware = entry / "hardware"
-    if root != paths()["stock_themes"] or not hardware.is_file():
-        return True
-    try:
-        wanted = {
-            line.strip().lower()
-            for line in hardware.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        }
-    except OSError:
-        return True
-    if not wanted:
-        return True
-    for source in (
-        Path("/proc/device-tree/compatible"),
-        Path("/sys/firmware/devicetree/base/compatible"),
-    ):
-        try:
-            data = source.read_bytes()
-        except OSError:
-            continue
-        have = {
-            item.decode("utf-8", "replace").strip().lower()
-            for item in data.split(b"\0")
-            if item.strip()
-        }
-        return bool(wanted & have)
-    return False
+    return omakit.theme_dir(slug, paths()["user_themes"], paths()["stock_themes"])
 
 
 def list_theme_slugs() -> list[str]:
-    found: set[str] = set()
-    for root in (paths()["user_themes"], paths()["stock_themes"]):
-        if not root.is_dir():
-            continue
-        for entry in root.iterdir():
-            if entry.name.startswith("."):
-                continue
-            if entry.is_dir() or entry.is_symlink():
-                if (entry / "colors.toml").is_file() and _theme_available(entry, root):
-                    found.add(entry.name)
-    return sorted(found)
+    return omakit.list_theme_slugs(paths()["user_themes"], paths()["stock_themes"])
 
 
 def current_omarchy_slug() -> str | None:
-    name_path = paths()["current_theme_name"]
-    if name_path.is_file():
-        return slugify(name_path.read_text(encoding="utf-8").strip())
-    return None
+    return omakit.current_omarchy_slug(paths()["current_theme_name"])
 
 
 def current_omacursor_slug() -> str | None:
@@ -545,7 +406,6 @@ def generate_cursor_theme(slug: str, dest_name: str | None = None) -> Path:
     src = adwaita_source()
     name = dest_name or next_slot()
     dest = slot_dir(name)
-    cursors = dest / "cursors"
 
     # Stage into a temp dir then swap — never mutate the live slot in place.
     staging = dest.parent / f".{name}.staging"
@@ -801,37 +661,6 @@ MOCKUP_SIZE = (1536, 864)
 SAFE_X = 120
 # Bump when render_mockup chrome / grid changes so cached tiles re-draw.
 MOCKUP_LAYOUT_VERSION = "3"
-
-
-def _input_token(path: Path | None) -> str:
-    """Cheap staleness key (mtime_ns:size) for colors.toml / PSF / etc."""
-    if path is None:
-        return "none"
-    try:
-        st = path.stat()
-    except OSError:
-        return "missing"
-    return f"{st.st_mtime_ns}:{st.st_size}"
-
-
-def _preview_meta_path(dest: Path) -> Path:
-    return Path(str(dest) + ".meta")
-
-
-def _preview_fresh(dest: Path, fingerprint: str) -> bool:
-    if not dest.is_file():
-        return False
-    try:
-        return _preview_meta_path(dest).read_text(encoding="utf-8").strip() == fingerprint
-    except OSError:
-        return False
-
-
-def _write_preview_meta(dest: Path, fingerprint: str) -> None:
-    try:
-        _preview_meta_path(dest).write_text(fingerprint + "\n", encoding="utf-8")
-    except OSError:
-        pass
 
 
 def _preview_fingerprint(slug: str) -> str:
@@ -1121,17 +950,6 @@ def default_palette() -> dict[str, Any]:
     }
 
 
-def _preview_pool(workers: int) -> ProcessPoolExecutor:
-    # Python 3.14 defaults to forkserver; that re-imports __main__ for every
-    # worker when bin/* runs `python3 lib/<plugin>.py`. fork inherits the
-    # already-loaded module and actually parallelizes Pillow work.
-    try:
-        ctx = mp.get_context("fork")
-    except ValueError:
-        ctx = mp.get_context()
-    return ProcessPoolExecutor(max_workers=workers, mp_context=ctx)
-
-
 def _preload_render() -> None:
     """Warm Pillow and the Adwaita frames before forking the pool.
 
@@ -1185,6 +1003,7 @@ def warm_previews(slugs: list[str] | None = None) -> int:
     # Respect CPU affinity (containers, taskset); fall back on older Pythons.
     cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 2
     workers = max(1, min(len(jobs), cpus))
+    from concurrent.futures import as_completed  # only when rendering
     with _preview_pool(workers) as pool:
         futures = {pool.submit(_warm_one_preview, slug): slug for slug in jobs}
         for fut in as_completed(futures):
@@ -1201,11 +1020,6 @@ def warm_previews(slugs: list[str] | None = None) -> int:
 # --------------------------------------------------------------------------- menu helpers
 
 
-def remove_marked(content: str, start: str, end: str) -> str:
-    pattern = re.compile(re.escape(start) + r".*?" + re.escape(end) + r"\n?", re.S)
-    return pattern.sub("", content)
-
-
 def menu_action() -> str:
     switcher = plugin_dir() / "bin" / "omacursor-switcher"
     setter = plugin_dir() / "bin" / "omacursor-set"
@@ -1213,79 +1027,6 @@ def menu_action() -> str:
         f'theme="$({switcher})"; '
         f'if [[ $theme == default ]]; then {setter} default; '
         f'elif [[ -n $theme ]]; then {setter} "$theme"; fi'
-    )
-
-
-STYLE_EXTENDER_BLOCKS = (
-    "omacursor",
-    "omaobs",
-    "omaboot",
-    "omavt",
-    "omahud",
-)
-
-
-def normalize_style_extender_menu_order(menu_path: Path) -> None:
-    """Keep Extender rows in a stable file order.
-
-    Each plugin's install-menu inserts at the top of the extensions object, so
-    whichever service warms last wins the first slot and the Extenders submenu
-    shuffles. Extract known blocks and rewrite them in a fixed sequence.
-    """
-    if not menu_path.is_file():
-        return
-    text = menu_path.read_text(encoding="utf-8")
-    found: dict[str, str] = {}
-    for name in STYLE_EXTENDER_BLOCKS:
-        start, end = f"  // {name}:start", f"  // {name}:end"
-        pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
-        match = pattern.search(text)
-        if not match:
-            continue
-        found[name] = match.group(0).strip("\n")
-        text = pattern.sub("", text)
-    if not found:
-        return
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    blocks = "\n\n".join(found[name] for name in STYLE_EXTENDER_BLOCKS if name in found)
-    idx = text.rfind("}")
-    if idx < 0:
-        return
-    head, tail = text[:idx].rstrip(), text[idx:]
-    if head and not head.endswith("\n"):
-        head += "\n"
-    new = head + "\n" + blocks + "\n" + tail
-    if not new.endswith("\n"):
-        new += "\n"
-    try:
-        old = menu_path.read_text(encoding="utf-8")
-    except OSError:
-        old = ""
-    if new != old:
-        atomic_write(menu_path, new)
-
-EXTENDER_PARENT = '  "appearance.extenders": {"icon": "\U000f03d8", "label": "Extenders"},'
-
-
-def ensure_extender_parent(content: str) -> str:
-    """Define the shared Appearance → Extenders row once, before its children."""
-    if re.search(r'^[ \t]*"appearance\.extenders"[ \t]*:', content, re.M):
-        return content
-    brace = content.find("{")
-    if brace < 0:
-        raise RuntimeError("menu config has no root object")
-    return content[: brace + 1] + "\n" + EXTENDER_PARENT + content[brace + 1 :]
-
-
-def prune_extender_parent(content: str) -> str:
-    """Drop the shared parent once the last extender child is gone."""
-    if re.search(r'"appearance\.extenders\.[^"]+"', content):
-        return content
-    return re.sub(
-        r'^[ \t]*"appearance\.extenders"[ \t]*:[ \t]*\{[^\n]*\},[ \t]*\n?',
-        "",
-        content,
-        flags=re.M,
     )
 
 
@@ -1321,13 +1062,7 @@ def install_menu_entry() -> None:
 
 
 def uninstall_menu_entry() -> None:
-    path = paths()["menu"]
-    if not path.is_file():
-        return
-    content = path.read_text(encoding="utf-8")
-    if MENU_START in content:
-        content = remove_marked(content, MENU_START, MENU_END)
-        atomic_write(path, prune_extender_parent(content))
+    omakit.uninstall_menu_entry(paths()["menu"], MENU_START, MENU_END)
 
 
 # --------------------------------------------------------------------------- commands
@@ -1345,51 +1080,6 @@ def cmd_current(_: argparse.Namespace) -> int:
         print(slug)
         return 0
     return 1
-
-
-def _prewarm_picker_cache(preview_root: Path) -> None:
-    """Warm omarchy-menu-images' thumbnail cache in the background.
-
-    Otherwise the first real open spends ~100 ms turning our already
-    1536x864 tiles into the picker's JPEG cache. --cache-only does that and
-    exits, so run it detached and at low priority: install stays quick and
-    the picker opens from a warm cache.
-    """
-    if not preview_root.is_dir():
-        return
-    command = [
-        "timeout",
-        "120",
-        "nice",
-        "-n",
-        "10",
-        "ionice",
-        "-c",
-        "3",
-        "omarchy-menu-images",
-        "--cache-only",
-        str(preview_root),
-    ]
-    try:
-        subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-    except OSError:
-        # A trimmed system may lack nice/ionice; the picker still works.
-        try:
-            subprocess.Popen(
-                ["omarchy-menu-images", "--cache-only", str(preview_root)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-        except OSError:
-            pass
 
 
 def cmd_preview(args: argparse.Namespace) -> int:
