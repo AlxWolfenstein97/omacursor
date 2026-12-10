@@ -888,37 +888,10 @@ def generate_preview(slug: str, *, force: bool = False) -> Path:
 
 
 def bust_image_picker_cache(preview_root: Path) -> None:
-    try:
-        os.utime(preview_root, None)
-    except OSError:
-        pass
-    cache_dir = Path(
-        os.environ.get(
-            "OMACURSOR_IMAGE_SELECTOR_CACHE",
-            home() / ".cache/omarchy/image-selector",
-        )
+    omakit.bust_image_picker_cache(
+        preview_root,
+        Path(os.environ.get("OMACURSOR_IMAGE_SELECTOR_CACHE", home() / ".cache/omarchy/image-selector")),
     )
-    if not cache_dir.is_dir():
-        return
-    needle = str(preview_root.resolve())
-    for path in cache_dir.iterdir():
-        name = path.name
-        if not (
-            name.endswith(".rows")
-            or name.endswith(".signature")
-            or name.endswith(".fast-signature")
-            or name.endswith(".rows.lock")
-        ):
-            continue
-        try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        if needle in text:
-            try:
-                path.unlink()
-            except OSError:
-                pass
 
 
 def default_palette() -> dict[str, Any]:
