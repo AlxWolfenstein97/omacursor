@@ -276,7 +276,8 @@ real recolored Adwaita cursor. CI runs it on every push.
   [OmaBoot](https://github.com/AlxWolfenstein97/omaboot),
   [OmaVT](https://github.com/AlxWolfenstein97/omavt),
   [OmaHud](https://github.com/AlxWolfenstein97/omahud),
-  [Chroma](https://github.com/AlxWolfenstein97/chroma).
+  [Chroma](https://github.com/AlxWolfenstein97/chroma),
+  [OmaOffice](https://github.com/AlxWolfenstein97/omaoffice).
 - [OMCP](https://github.com/btsouth/omarchy-omcp) — MCP desktop bridge (themes,
   workspaces, screenshots, …). Helped land the Hackerman preview shot here.
 - [Omarchy](https://omarchy.org/) — theme pipeline, Appearance menu image picker, and
