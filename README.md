@@ -16,7 +16,7 @@ omarchy plugin add https://github.com/AlxWolfenstein97/omacursor.git --enable
 ~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/install.sh
 ```
 
-The second line asks before it adds a Cursor entry to your Appearance menu
+The second line asks before it adds a Pointer entry to your Appearance menu
 and keeps the pointer in step with theme switches. If Pillow
 (`python-pillow`, which draws the picker's pictures) or NumPy
 (`python-numpy`, which makes recoloring fast) isn't installed yet, it offers
@@ -26,7 +26,7 @@ to install them too. Then it paints the pointer for your current theme. Add
 ## Use it
 
 - **Switch themes as usual.** The pointer picks up the new colors on its own.
-- **Pick a look by hand** in **Appearance > Extenders > Cursor**. It's the
+- **Pick a look by hand** in **Appearance > Extenders > Pointer**. It's the
   same image picker as Theme and Background, with one picture per installed
   theme showing every pointer shape in that theme's colors.
 - **Mix themes.** Pick a different theme there than your desktop's, and the
@@ -104,8 +104,8 @@ longer story of the family.
     environment;
   - GNOME's `cursor-theme` and `cursor-size` settings, for GTK apps.
 - **The Appearance menu entry**, between `// omacursor:start` markers. Install
-  keeps the Extenders in one order (`Cursor`, `OBS`, `Boot`, `TTYColors`, `MangoHud`,
-  `LibreOffice`) under a shared lock, and removes leftover rows of siblings
+  keeps the Extenders in one order (`Boot Menu`, `Console`, `OBS Studio`, `Office`, `Game Overlay`,
+  `Pointer`; [Chroma's README](https://github.com/AlxWolfenstein97/chroma#the-extenders-menu) says why) under a shared lock, and removes leftover rows of siblings
   whose folder was deleted without their uninstaller.
 - **A theme-set hook** at `~/.config/omarchy/hooks/theme-set.d/omacursor`,
   marked `# omacursor:managed-hook v1`. A same-named hook from someone else is

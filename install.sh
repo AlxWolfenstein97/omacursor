@@ -285,7 +285,8 @@ ORPHANSCRUB
   # block, so marker presence alone is not enough: rewrite once after an
   # upgrade until the new Appearance → Extenders key is there.
   if (( quiet )) && [[ -f $menu_file ]] && grep -qF '// omacursor:start' "$menu_file" \
-     && grep -qF '"appearance.extenders.cursor"' "$menu_file"; then
+     && grep -qF '"appearance.extenders.cursor"' "$menu_file" \
+     && grep -qF '"label": "Pointer"' "$menu_file"; then
     write_menu=0
   fi
   if (( write_menu )); then

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.alxwolfenstein97.omacursor",
   "name": "OmaCursor",
-  "version": "1.1.29",
+  "version": "1.1.30",
   "author": "AlxWolfenstein97",
   "license": "MIT",
-  "description": "Appearance → Extenders → Cursor: recolor Adwaita cursors from the current Omarchy theme palette.",
+  "description": "Appearance → Extenders → Pointer: recolor Adwaita cursors from the current Omarchy theme palette.",
   "homepage": "https://github.com/AlxWolfenstein97/omacursor",
   "repository": "https://github.com/AlxWolfenstein97/omacursor",
   "kinds": [

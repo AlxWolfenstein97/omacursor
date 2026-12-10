@@ -1020,9 +1020,9 @@ def install_menu_entry() -> None:
             "appearance.extenders.cursor",
             {
                 "icon": "󰇀",
-                "label": "Cursor",
-                "aliases": ["cursor", "pointer", "adwaita-cursor"],
-                "description": "Preview Adwaita cursors recolored to any Omarchy palette and apply them",
+                "label": "Pointer",
+                "aliases": ["pointer", "cursor", "mouse", "adwaita-cursor"],
+                "description": "Color the mouse pointer from any Omarchy theme",
                 "action": menu_action(),
             },
         )
@@ -1232,10 +1232,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("switcher", help="Open the mockup picker and print the selected slug").set_defaults(
         func=cmd_switcher
     )
-    sub.add_parser("install-menu", help="Add Appearance → Extenders → Cursor to the Omarchy menu").set_defaults(
+    sub.add_parser("install-menu", help="Add Appearance → Extenders → Pointer to the Omarchy menu").set_defaults(
         func=cmd_install_menu
     )
-    sub.add_parser("uninstall-menu", help="Remove the Appearance → Extenders → Cursor menu entry").set_defaults(
+    sub.add_parser("uninstall-menu", help="Remove the Appearance → Extenders → Pointer menu entry").set_defaults(
         func=cmd_uninstall_menu
     )
 
