@@ -360,34 +360,11 @@ fi
 # Omarchy 4.6 default is greetd; old SDDM cursor wiring is unsupported.
 # One-off, ownership-aware cleanup: revoke/remove only OmaCursor-owned artifacts.
 # Never hangs in --quiet; prints manual command if privileges are unavailable.
-legacy_sddm_artifacts=()
-[[ -f $state/sddm-linked ]] && legacy_sddm_artifacts+=("$state/sddm-linked")
-[[ -e /etc/sudoers.d/omacursor_sddm ]] && legacy_sddm_artifacts+=(/etc/sudoers.d/omacursor_sddm)
-[[ -e /etc/sudoers.d/omacursor-sddm ]] && legacy_sddm_artifacts+=(/etc/sudoers.d/omacursor-sddm)
-[[ -e /usr/local/lib/omacursor ]] && legacy_sddm_artifacts+=(/usr/local/lib/omacursor)
-[[ -e /etc/sddm.conf.d/99-omacursor.conf ]] && legacy_sddm_artifacts+=(/etc/sddm.conf.d/99-omacursor.conf)
-[[ -e /etc/sddm/omacursor-hyprland.lua ]] && legacy_sddm_artifacts+=(/etc/sddm/omacursor-hyprland.lua)
-[[ -f /usr/share/icons/Omarchy/.omacursor-owned || -f /var/lib/sddm/.icons/default/cursors/.omacursor-owned || -f /usr/share/icons/default/cursors/.omacursor-owned ]] && legacy_sddm_artifacts+=(owned-sddm-icon-state)
-if [[ -L /usr/share/icons/Adwaita/cursors ]]; then
-  _adw_target=$(readlink /usr/share/icons/Adwaita/cursors 2>/dev/null || true)
-  case "$_adw_target" in
-    /usr/share/icons/Omarchy/*|/usr/share/icons/Omarchy|Omarchy|Omarchy/*) legacy_sddm_artifacts+=(adwaita-omarchy-link) ;;
-  esac
-fi
-[[ -d /usr/share/icons/Adwaita/cursors.omacursor-stock ]] && legacy_sddm_artifacts+=(/usr/share/icons/Adwaita/cursors.omacursor-stock)
-if ((${#legacy_sddm_artifacts[@]} > 0)); then
+# The paths are listed once, in lib/cleanup-legacy-sddm.sh; --check only looks.
+root_artifacts=0
+[[ -f "$here/lib/cleanup-legacy-sddm.sh" ]] && bash "$here/lib/cleanup-legacy-sddm.sh" --check 2>/dev/null && root_artifacts=1
+if [[ -f $state/sddm-linked ]] || (( root_artifacts )); then
   note "legacy SDDM cursor wiring detected (unsupported on Omarchy 4.6) — removing OmaCursor-owned artifacts"
-
-  root_artifacts=0
-  for pth in /etc/sudoers.d/omacursor_sddm /etc/sudoers.d/omacursor-sddm /usr/local/lib/omacursor /etc/sddm.conf.d/99-omacursor.conf /etc/sddm/omacursor-hyprland.lua /usr/share/icons/Omarchy/.omacursor-owned /var/lib/sddm/.icons/default/cursors/.omacursor-owned /usr/share/icons/default/.omacursor-cursors-owned /usr/share/icons/default/cursors/.omacursor-owned /usr/share/icons/Adwaita/cursors.omacursor-stock; do
-    [[ -e $pth || -L $pth ]] && root_artifacts=1 && break
-  done
-  if (( ! root_artifacts )) && [[ -L /usr/share/icons/Adwaita/cursors ]]; then
-    _adw_target=$(readlink /usr/share/icons/Adwaita/cursors 2>/dev/null || true)
-    case "$_adw_target" in
-      /usr/share/icons/Omarchy/*|/usr/share/icons/Omarchy|Omarchy|Omarchy/*) root_artifacts=1 ;;
-    esac
-  fi
 
   cleaned=0
   if (( root_artifacts )); then

@@ -3,6 +3,20 @@
 # Removes only OmaCursor-owned artifacts/sudoers/helper. Safe to run as root.
 set -u
 
+# --check: exit 0 when any OmaCursor-owned legacy wiring is present, 1 when
+# none is. Only looks; needs no root. install.sh asks this before cleanup.
+if [[ ${1:-} == --check ]]; then
+  for pth in /etc/sudoers.d/omacursor_sddm /etc/sudoers.d/omacursor-sddm /usr/local/lib/omacursor /etc/sddm.conf.d/99-omacursor.conf /etc/sddm/omacursor-hyprland.lua /usr/share/icons/Omarchy/.omacursor-owned /var/lib/sddm/.icons/default/cursors/.omacursor-owned /usr/share/icons/default/.omacursor-cursors-owned /usr/share/icons/default/cursors/.omacursor-owned /usr/share/icons/Adwaita/cursors.omacursor-stock; do
+    [[ -e $pth || -L $pth ]] && exit 0
+  done
+  if [[ -L /usr/share/icons/Adwaita/cursors ]]; then
+    case "$(readlink /usr/share/icons/Adwaita/cursors 2>/dev/null)" in
+      /usr/share/icons/Omarchy/*|/usr/share/icons/Omarchy|Omarchy|Omarchy/*) exit 0 ;;
+    esac
+  fi
+  exit 1
+fi
+
 ok=0
 
 omarchy_owned=0
