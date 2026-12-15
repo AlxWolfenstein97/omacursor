@@ -179,17 +179,25 @@ if command -v omarchy >/dev/null 2>&1; then
   fi
 fi
 
-# Legacy SDDM migration/cleanup must be one shared, ownership-aware script.
-grep -q 'cleanup-legacy-sddm.sh' "$here/install.sh" "$here/uninstall.sh" \
-  && pass "shared legacy SDDM cleanup wired" || bad "shared legacy SDDM cleanup missing"
-grep -q 'set -u' "$here/lib/cleanup-legacy-sddm.sh" \
-  && pass "legacy cleanup initializes shell state" || bad "legacy cleanup missing set -u"
-grep -q '^ok=0' "$here/lib/cleanup-legacy-sddm.sh" \
-  && pass "legacy cleanup initializes status" || bad "legacy cleanup missing ok=0"
-grep -q 'exit "$ok"' "$here/lib/cleanup-legacy-sddm.sh" \
-  && pass "legacy cleanup exits by status" || bad "legacy cleanup missing exit status"
-! grep -Fq 'sddm_cleanup' "$here/install.sh" "$here/uninstall.sh" \
-  && pass "no embedded legacy cleanup string" || bad "embedded legacy cleanup string remains"
+# Old SDDM wiring (Omarchy 4.5): one script removes it, only what OmaCursor
+# made, and its note is deleted only after a removal that left nothing behind.
+# Run on copies of the system paths, so nothing here needs root.
+if out=$(bash "$here/tests/legacy-sddm.sh" "$here" 2>&1); then
+  if grep -q '^skip' <<<"$out"; then
+    printf '%s\n' "$out"
+  else
+    pass "old SDDM wiring: removal, ownership and retry ($(grep -c '^ok' <<<"$out") checks)"
+  fi
+else
+  grep '^FAIL' <<<"$out" || printf '%s\n' "$out" | tail -5
+  bad "old SDDM wiring"
+fi
+# Only that script may call sudo or pkexec.
+! grep -v '^[[:space:]]*#' "$here/install.sh" "$here/uninstall.sh" "$here/lib/omacursor.py" \
+  "$here/omarchy/theme-set-hook" "$here"/bin/* "$here"/tools/* \
+  | grep -Eq '\b(sudo|pkexec)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*[A-Za-z"$]' \
+  && pass "no sudo or pkexec call outside lib/cleanup-legacy-sddm.sh" \
+  || bad "sudo or pkexec is called outside lib/cleanup-legacy-sddm.sh"
 
 
 # Revert/uninstall must only remove OmaCursor-owned files and icon trees.
@@ -221,13 +229,13 @@ printf 'XCURSOR_THEME=Adwaita\n' >"$tmp/.config/environment.d/99-omacursor.conf"
   && pass "revert restores pre-existing icon tree" \
   || bad "revert loses pre-existing icon tree"
 
-# uninstall.sh must remove only OmaCursor-owned files/trees. Skip when real
-# SDDM wiring exists: that branch elevates and would touch the host.
-if [[ -e /etc/sddm.conf.d/99-omacursor.conf || -e /usr/share/icons/Omarchy \
-  || -e /usr/local/lib/omacursor ]]; then
-  pass "uninstall ownership test (SDDM linked; skipped host teardown)"
+# uninstall.sh must remove only OmaCursor-owned files/trees. Its old SDDM
+# wiring step looks at an empty copy of the system paths, never at this
+# machine; that copy is refused as root, so root skips this part.
+if (( EUID == 0 )); then
+  printf 'skip uninstall ownership test (running as root)\n'
 else
-  mkdir -p "$tmp/bin"
+  mkdir -p "$tmp/bin" "$tmp/no-old-wiring"
   for c in omarchy gsettings systemctl hyprctl omarchy-shell pacman sudo pkexec; do
     printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/$c"
     chmod +x "$tmp/bin/$c"
@@ -250,6 +258,7 @@ else
 
   if OMACURSOR_HOME="$sddm_home" \
     OMACURSOR_ICONS_DIR="$sddm_home/.local/share/icons" \
+    OMACURSOR_LEGACY_ROOT="$tmp/no-old-wiring" \
     HOME="$sddm_home" PATH="$tmp/bin:$PATH" "$here/uninstall.sh" >/dev/null 2>&1; then
     pass "uninstall exits clean"
   else

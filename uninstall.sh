@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 #
 # Full clean-slate: menu, theme-set hook, Omarchy-{a,b} icon themes, Hypr/env
-# wiring, cache/state, optional SDDM system wiring. Restores stock Adwaita.
-# Optional package drop prompts in this TTY (this TTY). Cursor reset is inline.
+# wiring, cache/state, and what an Omarchy 4.5 install left for SDDM. Restores
+# stock Adwaita. Optional package drop prompts in this TTY. Cursor reset is
+# inline.
+#
+# Exits 1 and leaves the plugin's files in place when old SDDM wiring could
+# not be removed: running it again picks up where it stopped.
 #
 set -euo pipefail
 
@@ -29,19 +33,6 @@ hook_is_ours() {
   [[ -f $f ]] || return 1
   grep -qF 'omacursor:managed-hook' "$f" 2>/dev/null && return 0
   grep -qE 'OMACURSOR_PLUGIN_DIR|omacursor-sync' "$f" 2>/dev/null
-}
-
-# Prefer sudo on a TTY (wipe-all / interactive). pkexec for GUI / non-TTY.
-elevate() {
-  if { [[ -t 0 ]] || [[ -t 1 ]]; } && command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
-  elif command -v pkexec >/dev/null 2>&1; then
-    pkexec "$@"
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
-  else
-    return 127
-  fi
 }
 
 try_pkg_drop() {
@@ -107,10 +98,6 @@ touch "$state/uninstalled"
 if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin disable "$plugin_id" >/dev/null 2>&1 || true
 fi
-
-# Remember SDDM flag before state wipe.
-sddm_linked=0
-[[ -f $state/sddm-linked ]] && sddm_linked=1
 
 mkdir -p "$(dirname "$menu_lock")"
 (
@@ -185,20 +172,21 @@ fi
 gsettings set org.gnome.desktop.interface cursor-theme Adwaita >/dev/null 2>&1 || true
 systemctl --user unset-environment XCURSOR_THEME >/dev/null 2>&1 || true
 
-# Optional SDDM teardown (password if sudoers already gone)
-if (( sddm_linked )) || [[ -f /etc/sddm.conf.d/99-omacursor.conf ]] \
-  || [[ -d /usr/share/icons/Omarchy ]] || [[ -d /usr/local/lib/omacursor ]]; then
-  note "removing SDDM cursor wiring (may prompt for password)"
-  if elevate bash "$here/lib/cleanup-legacy-sddm.sh"; then
-    note "SDDM cursor wiring removed"
-  else
-    warn "could not fully remove SDDM wiring (sudoers/helper may remain) — rerun: sudo $here/uninstall.sh --yes"
-  fi
-fi
+# Old SDDM login-screen wiring from Omarchy 4.5. lib/cleanup-legacy-sddm.sh
+# retires it and may ask for your password; it alone names those paths, runs
+# as root, and decides when its note is deleted (only after root has confirmed
+# that nothing is left). If it cannot finish, the note and the plugin's files
+# stay, so running this again can.
+legacy=("$here/lib/cleanup-legacy-sddm.sh" --retire "$state/sddm-linked" --ask)
+if [[ -n ${OMACURSOR_LEGACY_ROOT:-} ]]; then legacy+=(--root "$OMACURSOR_LEGACY_ROOT"); fi
+legacy_left=0
+bash "${legacy[@]}" || legacy_left=1
 
 rm -rf "$cache"
 mapfile -t pkgs_we_pulled < <(grep -v '^[[:space:]]*$' "$state/pkgs-installed" 2>/dev/null || true)
-find "$state" -mindepth 1 ! -name uninstalled -delete 2>/dev/null || true
+keep=(! -name uninstalled)
+if (( legacy_left )); then keep+=(! -name sddm-linked); fi
+find "$state" -mindepth 1 "${keep[@]}" -delete 2>/dev/null || true
 touch "$state/uninstalled"
 note "cleared state/cache (tombstone left so quiet install cannot resurrect)"
 
@@ -215,6 +203,11 @@ else
 fi
 
 note "done — stock Adwaita cursors; no omacursor menu/hook/slots left"
+if (( legacy_left )); then
+  warn "not finished: the old SDDM login-screen wiring still needs a root cleanup; the plugin's files stay for that"
+  warn "  run this uninstall again from a terminal to finish"
+  exit 1
+fi
 if (( assume_yes )); then
   note "full wipe (--yes): removing plugin $plugin_id"
   if command -v omarchy >/dev/null 2>&1; then

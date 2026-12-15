@@ -5,8 +5,8 @@ Discovers every theme with a colors.toml (no extra theme assets). Appearance-men
 mockups are a Catppuccin-style grid of real Adwaita frames recolored with the
 same fill/outline map as apply — not live desktop captures. Apply writes an
 alternating XCursor slot under ~/.local/share/icons/Omarchy-{a,b} (Hyprland
-caches by theme *name*, so same-name overwrites never reload until reboot),
-points the session at the new slot, and optionally mirrors to SDDM.
+caches by theme *name*, so same-name overwrites never reload until reboot)
+and points the session at the new slot.
 """
 
 from __future__ import annotations
@@ -84,8 +84,7 @@ ImageDraw = _PilProxy("ImageDraw")
 ImageFont = _PilProxy("ImageFont")
 
 PLUGIN_ID = "io.github.alxwolfenstein97.omacursor"
-# Stable public name (symlink → active slot). SDDM always gets this name under
-# /usr/share/icons/Omarchy when --with-sddm is enabled.
+# Stable public name (symlink → active slot).
 CURSOR_THEME_NAME = "Omarchy"
 SLOT_A = "Omarchy-a"
 SLOT_B = "Omarchy-b"
@@ -128,7 +127,6 @@ def paths() -> dict[str, Path]:
         "icons": icons,
         "state": state,
         "slot_file": state / "slot",
-        "sddm_marker": state / "sddm-linked",
         "cache": Path(
             os.environ.get("OMACURSOR_CACHE_DIR", h / ".cache/omarchy/omacursor")
         ),
@@ -385,7 +383,7 @@ def slot_dir(name: str) -> Path:
 
 
 def point_stable_symlink(slot: str) -> None:
-    """Keep ~/.local/share/icons/Omarchy → active slot for SDDM sync / docs."""
+    """Keep ~/.local/share/icons/Omarchy → active slot, as the stable name."""
     stable = paths()["cursor_theme"]
     target = slot_dir(slot)
     if stable.is_symlink():
@@ -540,11 +538,6 @@ def force_reload_cursor(theme_name: str, size: int) -> None:
     _run(["hyprctl", "setcursor", theme_name, str(size)])
 
 
-def maybe_sync_sddm(quiet: bool = False) -> None:
-    """Legacy Omarchy 4.5 SDDM wiring is unsupported on 4.6 and removed."""
-    return
-
-
 def apply_cursor_theme(theme_name: str, quiet: bool = False) -> None:
     size = cursor_size()
     ensure_hypr_envs(theme_name)
@@ -562,8 +555,6 @@ def apply_cursor_theme(theme_name: str, quiet: bool = False) -> None:
     )
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme_name])
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size)])
-
-    maybe_sync_sddm(quiet=quiet)
 
     if not quiet:
         note(f"applied {theme_name} (size {size})")
@@ -597,39 +588,6 @@ def revert_cursor_theme(quiet: bool = False) -> None:
     force_reload_cursor("Adwaita", size)
     _run(["systemctl", "--user", "unset-environment", "XCURSOR_THEME"])
     _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", "Adwaita"])
-
-    # Best-effort: clear legacy Omarchy-4.5 SDDM cursor override if present.
-    marker = paths()["sddm_marker"]
-    cleanup = plugin_dir() / "lib" / "cleanup-legacy-sddm.sh"
-    legacy_artifacts = marker.is_file() or any(
-        Path(p).exists() or Path(p).is_symlink()
-        for p in (
-            "/etc/sudoers.d/omacursor_sddm",
-            "/etc/sudoers.d/omacursor-sddm",
-            "/usr/local/lib/omacursor",
-            "/etc/sddm.conf.d/99-omacursor.conf",
-            "/etc/sddm/omacursor-hyprland.lua",
-            "/usr/share/icons/Omarchy/.omacursor-owned",
-            "/var/lib/sddm/.icons/default/cursors/.omacursor-owned",
-            "/usr/share/icons/default/cursors/.omacursor-owned",
-            "/usr/share/icons/default/.omacursor-cursors-owned",
-            "/usr/share/icons/Adwaita/cursors.omacursor-stock",
-        )
-    )
-    if not legacy_artifacts and Path("/usr/share/icons/Adwaita/cursors").is_symlink():
-        try:
-            target = os.readlink("/usr/share/icons/Adwaita/cursors")
-        except OSError:
-            target = ""
-        legacy_artifacts = target in {"/usr/share/icons/Omarchy", "Omarchy"} or target.startswith("/usr/share/icons/Omarchy/") or target.startswith("Omarchy/")
-    if legacy_artifacts and cleanup.is_file():
-        r = subprocess.run(["sudo", "-n", "bash", str(cleanup)], check=False, capture_output=True, text=True)
-        if r.returncode == 0:
-            marker.unlink(missing_ok=True)
-        else:
-            note("legacy SDDM cleanup skipped (no passwordless sudo); run uninstall.sh --yes")
-    elif marker.is_file():
-        marker.unlink(missing_ok=True)
 
     slot_file = paths()["slot_file"]
     if slot_file.is_file():

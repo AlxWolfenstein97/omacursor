@@ -129,10 +129,27 @@ and wallpaper haven't changed: reopening with nothing changed takes about
 ### Older installs
 
 OmaCursor on Omarchy 4.5 could also theme the SDDM login screen. Omarchy 4.6
-uses greetd, so that's gone. Install and uninstall clean up anything an old
-OmaCursor left for SDDM (its sudoers rule, helper, config and icons), using
-`sudo -n` so they never hang; if that isn't allowed they print the command to
-run by hand.
+uses greetd, so that's gone. One script, `lib/cleanup-legacy-sddm.sh`, clears
+away what an old OmaCursor left for SDDM: its sudo rule, root helper, log,
+SDDM config and system cursor folders. It's the only part of OmaCursor that
+runs as root.
+
+- **It removes only what is OmaCursor's**: paths that carry its name, and
+  shared files and folders only while they carry its marker. What it once
+  moved aside (`*.omacursor-prebak`, `*.omacursor-bak`) goes back when its
+  place is free, and is never deleted.
+- **It looks again after removing**, and reports success only when nothing is
+  left.
+- **Install tries it with `sudo -n`**, so it never waits for a password. If
+  that isn't allowed, it prints the command to finish in a terminal, and
+  tries again the next time the shell starts.
+- **Uninstall may ask for your password.** If the cleanup can't finish,
+  uninstall stops with an error and leaves the plugin's files in place, so
+  running it again can finish.
+
+A note at `~/.local/state/omarchy/omacursor/sddm-linked` says a cleanup is
+still owed. It's deleted only after the root run found nothing left, because
+some of those places can't be seen without root.
 
 ### Setup, consent and removal
 
@@ -146,7 +163,8 @@ agreed to. Family shortcuts live in Chroma:
 `uninstall.sh --yes` reverts to stock Adwaita, removes the menu entry, hook,
 environment files, icon slots, cache and state, removes Pillow and NumPy only
 if this install pulled them in and nothing else needs them, then removes the
-plugin. Without `--yes` it asks about the packages in the terminal. It leaves
+plugin (unless a cleanup for an older install, above, couldn't finish).
+Without `--yes` it asks about the packages in the terminal. It leaves
 a small note at `~/.local/state/omarchy/omacursor/uninstalled` that the next
 install reads and deletes; `wipe-all-family.sh --purge-tombstones` removes the
 notes too.

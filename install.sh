@@ -5,7 +5,6 @@
 #
 # Flags:
 #   --quiet      shell service: restore armed wiring; no package installs
-#                (sudo on a TTY — arm-all / interactive; pkexec otherwise)
 #
 set -euo pipefail
 
@@ -29,20 +28,6 @@ done
 
 note() { (( quiet )) || printf 'omacursor: %s\n' "$1"; }
 warn() { printf 'omacursor: %s\n' "$1" >&2; }
-
-# Prefer sudo on a real TTY (arm-all / interactive) so the password lands in
-# the same terminal. pkexec needs a working polkit agent — brittle in VMs / SSH.
-elevate() {
-  if { [[ -t 0 ]] || [[ -t 1 ]]; } && command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
-  elif command -v pkexec >/dev/null 2>&1; then
-    pkexec "$@"
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
-  else
-    return 127
-  fi
-}
 
 plugin_id="io.github.alxwolfenstein97.omacursor"
 hooks="$HOME/.config/omarchy/hooks/theme-set.d"
@@ -356,35 +341,18 @@ else
   warn "omarchy not on PATH; run 'omacursor sync' after your next theme set"
 fi
 
-# ----------------------------------------------------------- legacy SDDM migration
-# Omarchy 4.6 default is greetd; old SDDM cursor wiring is unsupported.
-# One-off, ownership-aware cleanup: revoke/remove only OmaCursor-owned artifacts.
-# Never hangs in --quiet; prints manual command if privileges are unavailable.
-# The paths are listed once, in lib/cleanup-legacy-sddm.sh; --check only looks.
-root_artifacts=0
-[[ -f "$here/lib/cleanup-legacy-sddm.sh" ]] && bash "$here/lib/cleanup-legacy-sddm.sh" --check 2>/dev/null && root_artifacts=1
-if [[ -f $state/sddm-linked ]] || (( root_artifacts )); then
-  note "legacy SDDM cursor wiring detected (unsupported on Omarchy 4.6) — removing OmaCursor-owned artifacts"
-
-  cleaned=0
-  if (( root_artifacts )); then
-    # Run privileged cleanup only when legacy wiring is actually detected.
-    if [[ -f "$here/lib/cleanup-legacy-sddm.sh" ]] && command -v sudo >/dev/null 2>&1 \
-      && sudo -n bash "$here/lib/cleanup-legacy-sddm.sh" >/dev/null 2>&1; then
-      cleaned=1
-    fi
-  else
-    # Only stale local marker/state remains; no privileged legacy wiring detected.
-    cleaned=1
-  fi
-
-  if (( cleaned )); then
-    rm -f "$state/sddm-linked" 2>/dev/null || true
-    (( quiet )) || note "removed legacy SDDM wiring (owned artifacts only)"
-  else
-    # Keep marker so the next install/update can retry after manual cleanup.
-    warn "legacy SDDM wiring detected but not removed automatically (no passwordless sudo). Manual cleanup: sudo $here/uninstall.sh --yes"
-  fi
+# ------------------------------------------------------------ old SDDM wiring
+# OmaCursor for Omarchy 4.5 could theme the SDDM login screen through a root
+# helper. lib/cleanup-legacy-sddm.sh retires what that left behind; it alone
+# names those paths, runs as root, and decides when its note is deleted (only
+# after root has confirmed that nothing is left). From here it tries sudo -n,
+# so it never waits; if that isn't allowed it prints the command to finish.
+legacy=("$here/lib/cleanup-legacy-sddm.sh" --retire "$state/sddm-linked")
+if [[ -n ${OMACURSOR_LEGACY_ROOT:-} ]]; then legacy+=(--root "$OMACURSOR_LEGACY_ROOT"); fi
+if (( quiet )); then
+  bash "${legacy[@]}" >/dev/null || true
+else
+  bash "${legacy[@]}" || true
 fi
 
 # Warm mockups once on interactive install — not on every shell-start --quiet.
