@@ -349,10 +349,40 @@ fi
 # so it never waits; if that isn't allowed it prints the command to finish.
 legacy=("$here/lib/cleanup-legacy-sddm.sh" --retire "$state/sddm-linked")
 if [[ -n ${OMACURSOR_LEGACY_ROOT:-} ]]; then legacy+=(--root "$OMACURSOR_LEGACY_ROOT"); fi
-if (( quiet )); then
-  bash "${legacy[@]}" >/dev/null || true
-else
+
+# The shell's start-up run has no terminal to print that command in, so it
+# says it with a notification, once per login, the way Omarchy announces
+# pending migrations: the card stays until it is clicked or closed, and a
+# click opens a terminal that finishes the cleanup and asks for the password
+# there.
+legacy_remind() {
+  local stamp="$runtime_dir/legacy-reminded" word
+  local -a finish=()
+  if [[ -e $stamp ]] || ! command -v omarchy-notification-send >/dev/null 2>&1; then
+    return 0
+  fi
+  # Omarchy's terminal launcher joins its words into one shell line: quote each.
+  for word in bash "${legacy[@]}" --ask; do
+    finish+=("$(printf '%q' "$word")")
+  done
+  omarchy-notification-wait >/dev/null 2>&1 || true
+  if omarchy-notification-send --app-name OmaCursor -u normal --sticky --transient -g "󰇀" \
+    "OmaCursor has an old cleanup pending" \
+    "Leftover login-screen wiring from Omarchy 4.5 needs your password to remove." \
+    --action "Remove it" omarchy-launch-floating-terminal-with-presentation \
+    --with "${finish[@]}" >/dev/null 2>&1; then
+    { mkdir -p "$runtime_dir" && : >"$stamp"; } 2>/dev/null || true
+  fi
+  return 0
+}
+
+if (( ! quiet )); then
   bash "${legacy[@]}" || true
+elif bash "${legacy[@]}" >/dev/null; then
+  :
+elif (( $? == 1 )); then
+  # Exit 1: a cleanup is still owed and root was not to be had without asking.
+  legacy_remind
 fi
 
 # Warm mockups once on interactive install — not on every shell-start --quiet.

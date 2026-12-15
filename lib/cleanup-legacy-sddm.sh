@@ -228,7 +228,11 @@ case $mode in
     {
       printf 'omacursor: old SDDM login-screen wiring may still be installed; checking and removing it needs root.\n'
       printf 'omacursor: to finish, run this in a terminal:\n'
-      printf '  bash %q --retire %q --ask\n' "$self" "$note"
+      if (( copy )); then
+        printf '  bash %q --root %q --retire %q --ask\n' "$self" "$R" "$note"
+      else
+        printf '  bash %q --retire %q --ask\n' "$self" "$note"
+      fi
     } >&2
     exit 1
     ;;

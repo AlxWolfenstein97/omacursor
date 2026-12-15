@@ -48,10 +48,10 @@ within() { [[ $2 == *"$1"* ]]; }
 stock_index='[Icon Theme]
 Inherits=Adwaita'
 
-# A system that never had OmaCursor's SDDM wiring.
+# A system that never had OmaCursor's SDDM wiring. $1 names its folder.
 new_root() {
   local r
-  r=$(mktemp -d "$tmp/root.XXXXXX")
+  r=$(mktemp -d "$tmp/${1:-root}.XXXXXX")
   mkdir -p "$r/etc/sudoers.d" "$r/usr/local/lib" "$r/var/log" "$r/var/lib/sddm" \
     "$r/usr/share/icons/default" "$r/usr/share/icons/Adwaita/cursors"
   printf '%s\n' "$stock_index" >"$r/usr/share/icons/default/index.theme"
@@ -246,6 +246,7 @@ code=$?
 is "blocked: retire fails" [ "$code" = 1 ]
 is "blocked: retire leaves its note for the next run" [ -e "$note" ]
 is "blocked: retire prints the command to finish" within "--retire $note --ask" "$out"
+is "blocked: that command stays on this copy of the paths" within "--root $r --retire" "$out"
 is "blocked: retire fails again while it is blocked" [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
 is "blocked: the note is still there" [ -e "$note" ]
 chmod u+w "$r/etc/sudoers.d"
@@ -312,13 +313,23 @@ is "arguments: --root needs a folder name" [ "$(rc bash "$script" --check --root
 # ------------------------------------------- install.sh and uninstall.sh use it
 home="$tmp/home"
 state="$home/.local/state/omarchy/omacursor"
-mkdir -p "$home/.config/omarchy/extensions" "$home/.config/hypr" "$tmp/run"
+mkdir -p "$home/.config/omarchy/extensions" "$home/.config/hypr"
 for c in omarchy gsettings systemctl hyprctl omarchy-shell pacman dbus-update-activation-environment; do
   printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s/calls.log"\nexit 0\n' "$c" "$tmp" >"$fake/$c"
   chmod +x "$fake/$c"
 done
+# Omarchy's notification tools: the sender writes down its words, a line each.
+printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done >>"%s/cards.log"\nprintf "%%s\\n" "--END--" >>"%s/cards.log"\n' \
+  "$tmp" "$tmp" >"$fake/omarchy-notification-send"
+printf '#!/bin/sh\nexit 0\n' >"$fake/omarchy-notification-wait"
+chmod +x "$fake/omarchy-notification-send" "$fake/omarchy-notification-wait"
+: >"$tmp/cards.log"
+cards() { grep -c -- '^--END--$' "$tmp/cards.log"; }
+# $login stands for one login: its runtime folder is gone at the next one.
+login="$tmp/login-1"
 sandboxed() {
-  env HOME="$home" OMACURSOR_HOME="$home" XDG_RUNTIME_DIR="$tmp/run" PATH="$fake:$PATH" \
+  mkdir -p "$login"
+  env HOME="$home" OMACURSOR_HOME="$home" XDG_RUNTIME_DIR="$login" PATH="$fake:$PATH" \
     OMACURSOR_ICONS_DIR="$home/.local/share/icons" OMACURSOR_STATE_DIR="$state" \
     OMACURSOR_CACHE_DIR="$home/.cache/omarchy/omacursor" OMACURSOR_LEGACY_ROOT="$r" "$@"
 }
@@ -331,10 +342,59 @@ code=$?
 is "install: finishes even when the old wiring is blocked" [ "$code" = 0 ]
 is "install: leaves the note for the next start" [ -e "$state/sddm-linked" ]
 is "install: prints the command to finish" within '--retire' "$out"
+is "start-up: one notification says a cleanup is pending" [ "$(cards)" = 1 ]
+is "start-up: the card stays until it is clicked or closed" grep -qx -- '--sticky' "$tmp/cards.log"
+is "start-up: the card is not kept over a shell restart" grep -qx -- '--transient' "$tmp/cards.log"
+is "start-up: a click opens Omarchy's terminal" \
+  grep -qx 'omarchy-launch-floating-terminal-with-presentation' "$tmp/cards.log"
+rc sandboxed bash "$plugin/install.sh" --quiet >/dev/null
+is "start-up: no second notification in the same login" [ "$(cards)" = 1 ]
+login="$tmp/login-2"
+rc sandboxed bash "$plugin/install.sh" --quiet >/dev/null
+is "start-up: the next login is told again" [ "$(cards)" = 2 ]
 chmod u+w "$r/etc/sudoers.d"
+login="$tmp/login-3"
 is "install: the next start removes the old wiring" [ "$(rc sandboxed bash "$plugin/install.sh" --quiet)" = 0 ]
 is "install: the old wiring is gone" [ "$(rc bash "$script" --check --root "$r")" = 1 ]
 is "install: the note is deleted" gone "$state/sddm-linked"
+is "start-up: nothing owed, no notification" [ "$(cards)" = 2 ]
+
+# What a click runs: the words after --with on the card, joined into one shell
+# line as Omarchy's terminal launcher joins them. The copy's folder has a space
+# and a quote in its name, which the line must survive.
+r=$(new_root "it's a copy")
+old_wiring "$r"
+chmod a-w "$r/etc/sudoers.d"
+login="$tmp/login-4"
+rc sandboxed bash "$plugin/install.sh" --quiet >/dev/null
+is "click: a pending cleanup put a card up" [ "$(cards)" = 3 ]
+click=$(awk '/^--with$/ { line = ""; on = 1; next } /^--END--$/ { on = 0 }
+  on { line = line (line == "" ? "" : " ") $0 } END { print line }' "$tmp/cards.log")
+chmod u+w "$r/etc/sudoers.d"
+out=$(bash -c "$click" 2>&1)
+code=$?
+is "click: the card's command finishes the cleanup" [ "$code" = 0 ]
+is "click: it says a password prompt may follow" within 'you may be asked for your password' "$out"
+is "click: the old wiring is gone" [ "$(rc bash "$script" --check --root "$r")" = 1 ]
+is "click: the note is deleted" gone "$state/sddm-linked"
+
+# A notification that cannot be sent never fails the start-up run, and is
+# tried again at the next start.
+r=$(new_root)
+old_wiring "$r"
+chmod a-w "$r/etc/sudoers.d"
+login="$tmp/login-5"
+mv "$fake/omarchy-notification-send" "$fake/sender.kept"
+printf '#!/bin/sh\nexit 1\n' >"$fake/omarchy-notification-send"
+printf '#!/bin/sh\nexit 1\n' >"$fake/omarchy-notification-wait"
+chmod +x "$fake/omarchy-notification-send"
+is "no notification service: the start-up run still succeeds" [ "$(rc sandboxed bash "$plugin/install.sh" --quiet)" = 0 ]
+is "no notification service: the note is still written" [ -e "$state/sddm-linked" ]
+mv "$fake/sender.kept" "$fake/omarchy-notification-send"
+rc sandboxed bash "$plugin/install.sh" --quiet >/dev/null
+is "no notification service: the next start sends it" [ "$(cards)" = 4 ]
+chmod u+w "$r/etc/sudoers.d"
+rm -f "$state/sddm-linked"
 
 r=$(new_root)
 old_wiring "$r"

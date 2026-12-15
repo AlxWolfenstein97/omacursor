@@ -143,6 +143,9 @@ runs as root.
 - **Install tries it with `sudo -n`**, so it never waits for a password. If
   that isn't allowed, it prints the command to finish in a terminal, and
   tries again the next time the shell starts.
+- **The shell's start-up run tells you with a notification**, once per login,
+  when a cleanup is still owed. Its **Remove it** button opens a terminal that
+  finishes the cleanup and asks for your password there.
 - **Uninstall may ask for your password.** If the cleanup can't finish,
   uninstall stops with an error and leaves the plugin's files in place, so
   running it again can finish.
