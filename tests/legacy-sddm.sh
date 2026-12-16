@@ -269,6 +269,44 @@ r=$(new_root)
 is "note only: retire asks root and succeeds" [ "$(rc bash "$script" --retire "$note" --root "$r")" = 0 ]
 is "note only: the note is deleted after root confirmed" gone "$note"
 
+# No note, and only places root can read hold what is left: the unprivileged
+# look must not count that as "nothing left".
+r=$(new_root)
+printf 'fixture\n' >"$r/etc/sudoers.d/omacursor_sddm"
+chmod 000 "$r/etc/sudoers.d"
+printf 'User alex may run the following commands:\n    (root) NOPASSWD: /usr/local/lib/omacursor/sync-sddm\n' >"$r/sudo-l"
+is "root-only sudo rule, sudo lists it: --check sees it" [ "$(rc bash "$script" --check --root "$r")" = 0 ]
+is "root-only sudo rule, sudo lists it: retire fails without root" \
+  [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
+is "root-only sudo rule, sudo lists it: the note is written for the next run" [ -e "$note" ]
+rm -f "$r/sudo-l" "$note"
+printf 'sudo: unable to resolve host\n' >"$r/sudo-l.err"
+is "root-only sudo folder, sudo cannot answer: --check says it could not look" \
+  [ "$(rc bash "$script" --check --root "$r")" = 3 ]
+is "root-only sudo folder, sudo cannot answer: retire fails without root" \
+  [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
+is "root-only sudo folder, sudo cannot answer: the note is written" [ -e "$note" ]
+rm -f "$r/sudo-l.err" "$note"
+printf 'User alex may run the following commands:\n    (ALL) ALL\n' >"$r/sudo-l"
+is "root-only sudo folder, sudo lists no such rule: --check finds nothing" \
+  [ "$(rc bash "$script" --check --root "$r")" = 1 ]
+rm -f "$r/sudo-l"
+is "root-only sudo folder, sudo wants a password (no NOPASSWD rule): --check finds nothing" \
+  [ "$(rc bash "$script" --check --root "$r")" = 1 ]
+chmod 755 "$r/etc/sudoers.d"
+rm -f "$r/etc/sudoers.d/omacursor_sddm"
+r=$(new_root)
+mkdir -p "$r/var/lib/sddm/.icons/default/cursors"
+printf 'omacursor\n' >"$r/var/lib/sddm/.icons/default/cursors/.omacursor-owned"
+chmod 000 "$r/var/lib/sddm"
+is "root-only greeter home: --check says it could not look" [ "$(rc bash "$script" --check --root "$r")" = 3 ]
+is "root-only greeter home: retire fails without root" [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
+is "root-only greeter home: the note is written for the next run" [ -e "$note" ]
+chmod 755 "$r/var/lib/sddm"
+is "greeter home readable again: retire finishes" [ "$(rc bash "$script" --retire "$note" --root "$r")" = 0 ]
+is "greeter home readable again: the greeter's cursors are gone" gone "$r/var/lib/sddm/.icons"
+is "greeter home readable again: the note is deleted" gone "$note"
+
 # ------------------------------------------------ the real paths, without rights
 fake="$tmp/fake-bin"
 mkdir "$fake"
@@ -409,7 +447,21 @@ is "uninstall: running it again finishes" [ "$(rc sandboxed bash "$plugin/uninst
 is "uninstall: the old wiring is gone" [ "$(rc bash "$script" --check --root "$r")" = 1 ]
 is "uninstall: the note is deleted" gone "$state/sddm-linked"
 is "uninstall: the plugin is removed" has 'plugin remove' "$tmp/calls.log"
-is "uninstall and install never reached sudo or pkexec here" [ "$(wc -l <"$tmp/elevate.log")" = 2 ]
+is "uninstall and install never reached sudo or pkexec here" [ "$(grep -vc -- '-n -l$' "$tmp/elevate.log")" = 2 ]
+
+r=$(new_root)
+mkdir -p "$r/var/lib/sddm/.icons/default/cursors"
+printf 'omacursor\n' >"$r/var/lib/sddm/.icons/default/cursors/.omacursor-owned"
+chmod 000 "$r/var/lib/sddm"
+rm -rf "$state"; mkdir -p "$state"
+: >"$tmp/calls.log"
+is "uninstall, no note, root-only greeter leftovers: stops with an error" \
+  [ "$(rc sandboxed bash "$plugin/uninstall.sh" --yes)" = 1 ]
+is "uninstall, no note, root-only greeter leftovers: writes the note" [ -e "$state/sddm-linked" ]
+is "uninstall, no note, root-only greeter leftovers: keeps the plugin" [ "$(grep -c 'plugin remove' "$tmp/calls.log")" = 0 ]
+chmod 755 "$r/var/lib/sddm"
+is "uninstall, greeter readable again: finishes" [ "$(rc sandboxed bash "$plugin/uninstall.sh" --yes)" = 0 ]
+is "uninstall, greeter readable again: the note is deleted" gone "$state/sddm-linked"
 
 if (( fail )); then
   printf 'old SDDM wiring tests: FAILED\n'

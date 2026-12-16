@@ -6,10 +6,11 @@
 # OmaCursor's that runs as root.
 #
 #   --check                 anyone: exit 0 when old wiring can be seen, 1 when
-#                           none can. Looks only.
+#                           none is and every place could be looked at, 3 when
+#                           none is seen but a place could not be. Looks only.
 #   (no arguments)          root: remove it, look again, and exit 0 only when
 #                           nothing of it is left.
-#   --retire NOTE [--ask]   you: when NOTE exists or old wiring can be seen,
+#   --retire NOTE [--ask]   you: unless NOTE is absent and --check says 1,
 #                           write NOTE, run the removal as root (sudo -n; with
 #                           --ask, sudo or pkexec may ask for your password)
 #                           and delete NOTE only after it exits 0.
@@ -146,19 +147,60 @@ clear_theme() (
   exit 0
 )
 
-# Is anything of OmaCursor's old wiring there? Without root this cannot see
-# into /etc/sudoers.d or /var/lib/sddm, so only root's answer proves "no".
+# Can this process look inside folder $1? Without root, /etc/sudoers.d and an
+# SDDM home (/var/lib/sddm) usually cannot be read.
+can_look() { ! here "$1" || [[ -r $1 && -x $1 ]]; }
+
+# Does sudo hold a rule for OmaCursor's old helper for this user? The rule it
+# wrote was "<user> ALL=(root) NOPASSWD: <helper>". sudo (which runs as root)
+# lists a user's rules without a password when any of them is NOPASSWD, so:
+# a listing answers outright, and "a password is required" means this user has
+# no NOPASSWD rule, that one included. Any other failure answers nothing.
+# Prints yes, no or unknown. Tests put sudo's answer in $R/sudo-l (a listing)
+# or $R/sudo-l.err (an error); neither means "a password is required".
+sudo_rule() {
+  local out rc
+  if (( copy )); then
+    if [[ -f $R/sudo-l ]]; then out=$(<"$R/sudo-l"); rc=0
+    elif [[ -f $R/sudo-l.err ]]; then out=$(<"$R/sudo-l.err"); rc=1
+    else out='sudo: a password is required'; rc=1; fi
+  elif ! command -v sudo >/dev/null 2>&1; then
+    echo no; return
+  else
+    out=$(LC_ALL=C sudo -n -l 2>&1 </dev/null); rc=$?
+  fi
+  if (( rc == 0 )); then
+    if grep -q -- '/usr/local/lib/omacursor' <<<"$out"; then echo yes; else echo no; fi
+  elif grep -q -- 'a password is required' <<<"$out"; then
+    echo no
+  else
+    echo unknown
+  fi
+}
+
+# Is anything of OmaCursor's old wiring there? Exit 0 when some is seen, 1
+# when none is and every place could be looked at, 3 when none is seen but a
+# place could not be looked at: then only root's answer proves "nothing left".
 seen() {
-  local p
+  local p blind=0
   for p in "${named[@]}"; do
     here "$p" && return 0
   done
+  if ! can_look "$R/etc/sudoers.d"; then
+    case $(sudo_rule) in yes) return 0 ;; unknown) blind=1 ;; esac
+  fi
   for p in "${marked[@]}"; do
     says "$conf_mark" "$p" && return 0
+    can_look "${p%/*}" || blind=1
   done
   seen_omarchy && return 0
   seen_in_theme "$icons/default" .omacursor-cursors-owned && return 0
+  can_look "$icons/default" || blind=1
   seen_in_theme "$greeter/.icons/default" .omacursor-owned && return 0
+  can_look "$greeter" || blind=1
+  can_look "$greeter/.icons" || blind=1
+  can_look "$greeter/.icons/default" || blind=1
+  (( blind )) && return 3
   return 1
 }
 
@@ -207,7 +249,10 @@ case $mode in
       printf 'cleanup-legacy-sddm: --retire needs the full path of its note\n' >&2
       exit 2
     fi
-    if ! here "$note" && ! seen; then exit 0; fi
+    # Only a full look that finds nothing ends here; "could not look" is
+    # handled like "seen" and waits for root.
+    seen; found=$?
+    if ! here "$note" && (( found == 1 )); then exit 0; fi
     # The note is yours, so root never writes or deletes it.
     if (( EUID == 0 )); then
       printf 'cleanup-legacy-sddm: run --retire as yourself, not as root\n' >&2
@@ -243,7 +288,8 @@ case $mode in
     fi
     umask 022
     remove
-    if seen; then
+    seen; found=$?
+    if (( found != 1 )); then
       printf 'cleanup-legacy-sddm: some of the old SDDM wiring could not be removed\n' >&2
       exit 1
     fi
