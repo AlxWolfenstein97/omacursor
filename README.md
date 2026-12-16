@@ -152,10 +152,13 @@ runs as root.
 
 A note at `~/.local/state/omarchy/omacursor/sddm-linked` says a cleanup is
 still owed. It's deleted only after the root run found nothing left, because
-some of those places can't be seen without root. Without root, the sudo rule
-is checked by asking sudo itself (`sudo -n -l`); a place nobody but root can
-look into, like an SDDM home that's still there, counts as owed until root
-has looked.
+some of those places can't be seen without root: the sudo rules (unless
+`sudo -n -l` lists them without a password) and an SDDM home that's still
+there count as owed until root has looked. Root's "nothing left" is kept in
+`sddm-root-checked` beside the note, so that's asked once; on a box where
+sudo wants a password, the interactive install asks for it then. Nothing
+writes that wiring any more, so after that only wiring that can be seen
+brings the cleanup back.
 
 ### Setup, consent and removal
 

@@ -184,7 +184,7 @@ bash "${legacy[@]}" || legacy_left=1
 
 rm -rf "$cache"
 mapfile -t pkgs_we_pulled < <(grep -v '^[[:space:]]*$' "$state/pkgs-installed" 2>/dev/null || true)
-keep=(! -name uninstalled)
+keep=(! -name uninstalled ! -name sddm-root-checked)
 if (( legacy_left )); then keep+=(! -name sddm-linked); fi
 find "$state" -mindepth 1 "${keep[@]}" -delete 2>/dev/null || true
 touch "$state/uninstalled"

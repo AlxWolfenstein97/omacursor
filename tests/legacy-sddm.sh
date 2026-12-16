@@ -271,6 +271,7 @@ is "note only: the note is deleted after root confirmed" gone "$note"
 
 # No note, and only places root can read hold what is left: the unprivileged
 # look must not count that as "nothing left".
+rm -f "${note%/*}/sddm-root-checked"
 r=$(new_root)
 printf 'fixture\n' >"$r/etc/sudoers.d/omacursor_sddm"
 chmod 000 "$r/etc/sudoers.d"
@@ -280,19 +281,16 @@ is "root-only sudo rule, sudo lists it: retire fails without root" \
   [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
 is "root-only sudo rule, sudo lists it: the note is written for the next run" [ -e "$note" ]
 rm -f "$r/sudo-l" "$note"
-printf 'sudo: unable to resolve host\n' >"$r/sudo-l.err"
-is "root-only sudo folder, sudo cannot answer: --check says it could not look" \
+is "root-only sudo folder, sudo wants a password: --check says it could not look" \
   [ "$(rc bash "$script" --check --root "$r")" = 3 ]
-is "root-only sudo folder, sudo cannot answer: retire fails without root" \
+is "root-only sudo folder, sudo wants a password: retire fails without root" \
   [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
-is "root-only sudo folder, sudo cannot answer: the note is written" [ -e "$note" ]
-rm -f "$r/sudo-l.err" "$note"
+is "root-only sudo folder, sudo wants a password: the note is written" [ -e "$note" ]
+rm -f "$note"
 printf 'User alex may run the following commands:\n    (ALL) ALL\n' >"$r/sudo-l"
 is "root-only sudo folder, sudo lists no such rule: --check finds nothing" \
   [ "$(rc bash "$script" --check --root "$r")" = 1 ]
 rm -f "$r/sudo-l"
-is "root-only sudo folder, sudo wants a password (no NOPASSWD rule): --check finds nothing" \
-  [ "$(rc bash "$script" --check --root "$r")" = 1 ]
 chmod 755 "$r/etc/sudoers.d"
 rm -f "$r/etc/sudoers.d/omacursor_sddm"
 r=$(new_root)
@@ -306,6 +304,16 @@ chmod 755 "$r/var/lib/sddm"
 is "greeter home readable again: retire finishes" [ "$(rc bash "$script" --retire "$note" --root "$r")" = 0 ]
 is "greeter home readable again: the greeter's cursors are gone" gone "$r/var/lib/sddm/.icons"
 is "greeter home readable again: the note is deleted" gone "$note"
+is "greeter home readable again: root's answer is kept" [ -e "${note%/*}/sddm-root-checked" ]
+chmod 000 "$r/var/lib/sddm"
+is "after root confirmed: a place it can't look into needs no root again" \
+  [ "$(rc bash "$script" --retire "$note" --root "$r")" = 0 ]
+is "after root confirmed: no note is written" gone "$note"
+mkdir -p "$r/usr/local/lib/omacursor"
+is "after root confirmed: wiring that can be seen still goes to root" \
+  [ "$(rc bash "$script" --retire "$note" --root "$r")" = 1 ]
+chmod 755 "$r/var/lib/sddm"
+rm -rf "$r/usr/local/lib/omacursor" "$note" "${note%/*}/sddm-root-checked"
 
 # ------------------------------------------------ the real paths, without rights
 fake="$tmp/fake-bin"

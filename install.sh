@@ -368,7 +368,7 @@ legacy_remind() {
   omarchy-notification-wait >/dev/null 2>&1 || true
   if omarchy-notification-send --app-name OmaCursor -u normal --sticky --transient -g "󰇀" \
     "OmaCursor has an old cleanup pending" \
-    "Leftover login-screen wiring from Omarchy 4.5 needs your password to remove." \
+    "Checking for Omarchy 4.5 login-screen leftovers needs your password." \
     --action "Remove it" omarchy-launch-floating-terminal-with-presentation \
     --with "${finish[@]}" >/dev/null 2>&1; then
     { mkdir -p "$runtime_dir" && : >"$stamp"; } 2>/dev/null || true
@@ -377,7 +377,9 @@ legacy_remind() {
 }
 
 if (( ! quiet )); then
-  bash "${legacy[@]}" || true
+  # In a terminal, ask: a box where sudo wants a password can only be checked
+  # this way, and root's answer is kept, so this is asked once.
+  bash "${legacy[@]}" --ask || true
 elif bash "${legacy[@]}" >/dev/null; then
   :
 elif (( $? == 1 )); then

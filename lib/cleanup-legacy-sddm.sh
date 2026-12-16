@@ -10,7 +10,9 @@
 #                           none is seen but a place could not be. Looks only.
 #   (no arguments)          root: remove it, look again, and exit 0 only when
 #                           nothing of it is left.
-#   --retire NOTE [--ask]   you: unless NOTE is absent and --check says 1,
+#   --retire NOTE [--ask]   you: unless NOTE is absent and --check says 1 (or
+#                           3 after root once confirmed nothing was left, see
+#                           NOTE's sibling sddm-root-checked),
 #                           write NOTE, run the removal as root (sudo -n; with
 #                           --ask, sudo or pkexec may ask for your password)
 #                           and delete NOTE only after it exits 0.
@@ -152,30 +154,22 @@ clear_theme() (
 can_look() { ! here "$1" || [[ -r $1 && -x $1 ]]; }
 
 # Does sudo hold a rule for OmaCursor's old helper for this user? The rule it
-# wrote was "<user> ALL=(root) NOPASSWD: <helper>". sudo (which runs as root)
-# lists a user's rules without a password when any of them is NOPASSWD, so:
-# a listing answers outright, and "a password is required" means this user has
-# no NOPASSWD rule, that one included. Any other failure answers nothing.
-# Prints yes, no or unknown. Tests put sudo's answer in $R/sudo-l (a listing)
-# or $R/sudo-l.err (an error); neither means "a password is required".
+# wrote was "<user> ALL=(root) NOPASSWD: <helper>". When sudo lists this
+# user's rules without a password, that listing answers. Any failure answers
+# nothing: sudo may want a password to list rules even while one of them needs
+# none (its listpw setting). Prints yes, no or unknown. Tests put sudo's
+# listing in $R/sudo-l; without it, sudo wants a password.
 sudo_rule() {
-  local out rc
+  local out
   if (( copy )); then
-    if [[ -f $R/sudo-l ]]; then out=$(<"$R/sudo-l"); rc=0
-    elif [[ -f $R/sudo-l.err ]]; then out=$(<"$R/sudo-l.err"); rc=1
-    else out='sudo: a password is required'; rc=1; fi
+    [[ -f $R/sudo-l ]] || { echo unknown; return; }
+    out=$(<"$R/sudo-l")
   elif ! command -v sudo >/dev/null 2>&1; then
     echo no; return
-  else
-    out=$(LC_ALL=C sudo -n -l 2>&1 </dev/null); rc=$?
+  elif ! out=$(LC_ALL=C sudo -n -l 2>/dev/null </dev/null); then
+    echo unknown; return
   fi
-  if (( rc == 0 )); then
-    if grep -q -- '/usr/local/lib/omacursor' <<<"$out"; then echo yes; else echo no; fi
-  elif grep -q -- 'a password is required' <<<"$out"; then
-    echo no
-  else
-    echo unknown
-  fi
+  if grep -q -- '/usr/local/lib/omacursor' <<<"$out"; then echo yes; else echo no; fi
 }
 
 # Is anything of OmaCursor's old wiring there? Exit 0 when some is seen, 1
@@ -251,8 +245,13 @@ case $mode in
     fi
     # Only a full look that finds nothing ends here; "could not look" is
     # handled like "seen" and waits for root.
+    # Once root has confirmed that nothing was left, the sibling stamp says so:
+    # nothing writes that wiring any more, so only what can be seen reopens it.
+    checked="${note%/*}/sddm-root-checked"
     seen; found=$?
-    if ! here "$note" && (( found == 1 )); then exit 0; fi
+    if ! here "$note" && { (( found == 1 )) || { (( found == 3 )) && here "$checked"; }; }; then
+      exit 0
+    fi
     # The note is yours, so root never writes or deletes it.
     if (( EUID == 0 )); then
       printf 'cleanup-legacy-sddm: run --retire as yourself, not as root\n' >&2
@@ -263,9 +262,10 @@ case $mode in
     mkdir -p -- "${note%/*}" 2>/dev/null
     touch -- "$note" 2>/dev/null
     if (( ask )); then
-      printf 'omacursor: removing the old SDDM login-screen wiring needs root; you may be asked for your password\n'
+      printf 'omacursor: checking for and removing the old SDDM login-screen wiring needs root; you may be asked for your password (once: the answer is kept)\n'
     fi
     if as_root; then
+      touch -- "$checked" 2>/dev/null
       rm -f -- "$note"
       printf 'omacursor: the old SDDM login-screen wiring is gone\n'
       exit 0
