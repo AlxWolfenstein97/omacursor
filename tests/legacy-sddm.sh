@@ -358,10 +358,25 @@ if command -v script >/dev/null 2>&1; then
   PATH="$part:$PATH" script -qec "bash '$script' --retire '$note' --ask" /dev/null >/dev/null 2>&1
   is "sudo refuses some looks: the note stays" [ -e "$note" ]
   is "sudo refuses some looks: root's answer is not kept" gone "${note%/*}/sddm-root-checked"
-  printf '#!/bin/sh\n[ "$1" = -v ] && exit 0\n[ "$1" = -- ] && shift\nexec "$@"\n' >"$part/sudo"
-  PATH="$part:$PATH" script -qec "bash '$script' --retire '$note' --ask" /dev/null >/dev/null 2>&1
-  is "sudo answers every look: the note is deleted" gone "$note"
-  is "sudo answers every look: root's answer is kept" [ -e "${note%/*}/sddm-root-checked" ]
+  # Root's view without root: each command runs in its own mount namespace
+  # with an empty folder over the places only root can read, so it sees them
+  # as root would on a machine without the old wiring, and changes nothing
+  # real. Where user namespaces are not allowed, these two are skipped.
+  empty="$tmp/root-view"; mkdir -p "$empty"
+  if unshare -rm true 2>/dev/null; then
+    cat >"$part/sudo" <<SH
+#!/bin/sh
+[ "\$1" = -v ] && exit 0
+[ "\$1" = -- ] && shift
+exec unshare -rm sh -c 'for d in /etc/sudoers.d /etc/sddm.conf.d /etc/sddm /var/lib/sddm; do
+  [ -d "\$d" ] && mount --bind "$empty" "\$d"; done; exec "\$@"' sh "\$@"
+SH
+    PATH="$part:$PATH" script -qec "bash '$script' --retire '$note' --ask" /dev/null >/dev/null 2>&1
+    is "sudo answers every look: the note is deleted" gone "$note"
+    is "sudo answers every look: root's answer is kept" [ -e "${note%/*}/sddm-root-checked" ]
+  else
+    printf 'skip sudo answers every look (no user namespaces here)\n'
+  fi
   rm -f "${note%/*}/sddm-root-checked"
   : >"$note"
 fi
@@ -375,6 +390,50 @@ is "no sudo or pkexec at all: retire fails" \
   [ "$(PATH="$bare" rc "$BASH" "$script" --retire "$note" --ask </dev/null)" = 1 ]
 is "no sudo or pkexec at all: the note stays" [ -e "$note" ]
 rm -f "$note"
+
+# ------------------------------------------------- a look that fails is unknown
+# grep reads its sentinel but not the file; find or realpath answer for "/"
+# but fail on the path with something other than "not there". None of these
+# may read as "ours" or as "absent": nothing is removed, --check says 3.
+shim="$tmp/shim-bin"
+mkdir -p "$shim"
+cat >"$shim/grep" <<'SH'
+#!/bin/sh
+case "$1 $*" in "-cE "*icons/default/index.theme*) echo /dev/null:0; exit 2 ;; esac
+exec /usr/bin/grep "$@"
+SH
+cat >"$shim/find" <<'SH'
+#!/bin/sh
+case "$*" in *icons/default/cursors*)
+  echo "d /"; p=; for a; do case $a in */icons/default/cursors*) p=$a ;; esac; done
+  echo "find: '$p': Permission denied" >&2; exit 1 ;; esac
+exec /usr/bin/find "$@"
+SH
+cat >"$shim/realpath" <<'SH'
+#!/bin/sh
+case "$*" in *usr/share/icons/default*) echo /; echo "realpath: ${3#-- }: Input/output error" >&2; exit 1 ;; esac
+exec /usr/bin/realpath "$@"
+SH
+chmod +x "$shim"/*
+for probe in grep find realpath; do
+  r=$(new_root "$probe-fails")
+  # grep's case: a marked file it cannot read. find's and realpath's: the
+  # stock folder, where a failed look must not pass for "nothing there".
+  [[ $probe == grep ]] && printf '[Icon Theme]\n# Managed by OmaCursor\n' >"$r/usr/share/icons/default/index.theme"
+  before=$(cksum <"$r/usr/share/icons/default/index.theme")
+  only="$tmp/only-$probe"; mkdir -p "$only"; ln -sf "$shim/$probe" "$only/$probe"
+  is "$probe fails on the path: --check says unknown (3)" \
+    [ "$(PATH="$only:$PATH" rc bash "$script" --check --root "$r")" = 3 ]
+  rm -rf "$tmp/rm"; mkdir -p "$tmp/rm"; : >"$tmp/rm/sddm-linked"
+  PATH="$only:$PATH" bash "$script" --retire "$tmp/rm/sddm-linked" --root "$r" >/dev/null 2>&1
+  is "$probe fails on the path: the note stays" [ -e "$tmp/rm/sddm-linked" ]
+  is "$probe fails on the path: nothing it could not read is removed" \
+    [ "$(cksum <"$r/usr/share/icons/default/index.theme" 2>/dev/null)" = "$before" ]
+done
+r=$(new_root unmarked)
+printf '[Icon Theme]\nName=Mine\n' >"$r/usr/share/icons/default/index.theme"
+is "a plain read of an unmarked file is not ours" \
+  [ "$(rc bash "$script" --check --root "$r")" = 1 ]
 
 # ------------------------------------------------------------- wrong arguments
 r=$(new_root)

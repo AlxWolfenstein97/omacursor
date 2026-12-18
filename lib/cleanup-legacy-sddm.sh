@@ -105,33 +105,62 @@ failed=0
 kind=""
 # Sets kind to find's type letter for $1 (d, f, l, ...), or empty when absent.
 look() {
-  local out line
+  # The sentinel "/" proves the command ran. The path itself then needs
+  # either its own line or exactly one "No such file or directory" error;
+  # any other error (a refused or failed read) is unknown, never absent.
+  local out line err=() lines=()
   kind=""
-  out=$("${run[@]}" find / "$1" -maxdepth 0 -printf '%y %p\n' 2>/dev/null)
-  if [[ ${out%%$'\n'*} != "d /" ]]; then failed=1; return 1; fi
+  out=$("${run[@]}" env LC_ALL=C find / "$1" -maxdepth 0 -printf '%y %p\n' 2>&1)
   while IFS= read -r line; do
-    [[ ${line:2} == "$1" ]] && kind=${line:0:1}
+    if [[ $line == "find: "* ]]; then err+=("$line"); else lines+=("$line"); fi
   done <<<"$out"
-  return 0
+  if [[ ${lines[0]:-} != "d /" ]]; then failed=1; return 1; fi
+  for line in "${lines[@]:1}"; do
+    [[ ${line:2} == "$1" ]] && kind=${line:0:1}
+  done
+  if [[ -n $kind ]]; then (( ${#err[@]} == 0 )) && return 0; failed=1; return 1; fi
+  # Only "/" and the path are named, and "/" answered: the one error is
+  # about the path (whose quoting in the message varies with its name).
+  if (( ${#err[@]} == 1 )) && [[ ${err[0]} == *": No such file or directory" ]]; then
+    return 0
+  fi
+  failed=1; return 1
 }
 here() { look "$1" && [[ -n $kind ]]; }
 real_dir() { look "$1" && [[ $kind == d ]]; }
 real_file() { look "$1" && [[ $kind == f ]]; }
 # A real file (never a link) with a marker line.
 says() {
-  local out
+  # 0 only on an explicit count above zero for the file itself; 1 on an
+  # explicit 0. Anything else (grep failing, a read error, a missing line)
+  # is unknown: failed=1, so nothing is removed and the note stays.
+  local out rc lines
   real_file "$2" || return 1
-  out=$("${run[@]}" grep -cE -- "$1" /dev/null "$2" 2>/dev/null)
-  if [[ ${out%%$'\n'*} != /dev/null:0 ]]; then failed=1; return 1; fi
-  grep -qxv -- "$2:0" <<<"${out#*$'\n'}"
+  out=$("${run[@]}" env LC_ALL=C grep -cE -- "$1" /dev/null "$2" 2>/dev/null); rc=$?
+  mapfile -t lines <<<"$out"
+  if (( rc > 1 )) || (( ${#lines[@]} != 2 )) || [[ ${lines[0]} != /dev/null:0 ]] \
+    || [[ ${lines[1]} != "$2":* ]] || [[ ! ${lines[1]#"$2":} =~ ^[0-9]+$ ]]; then
+    failed=1; return 1
+  fi
+  (( ${lines[1]#"$2":} > 0 ))
 }
 # A folder whose real path is the path itself: no part of it is a symbolic
 # link, so the names used inside it cannot be redirected somewhere else.
 plain() {
-  local out
-  out=$("${run[@]}" realpath -e -- / "$1" 2>/dev/null)
-  if [[ ${out%%$'\n'*} != / ]]; then failed=1; return 1; fi
-  [[ ${out#*$'\n'} == "$1" ]]
+  # Same rule as look: "/" first, then the path's own answer. A path that
+  # is not there is not plain; any other error is unknown.
+  local out line err=() lines=()
+  out=$("${run[@]}" env LC_ALL=C realpath -e -- / "$1" 2>&1)
+  while IFS= read -r line; do
+    if [[ $line == "realpath: "* ]]; then err+=("$line"); else lines+=("$line"); fi
+  done <<<"$out"
+  if [[ ${lines[0]:-} != / ]]; then failed=1; return 1; fi
+  if (( ${#lines[@]} == 2 && ${#err[@]} == 0 )); then [[ ${lines[1]} == "$1" ]]; return; fi
+  if (( ${#lines[@]} == 1 && ${#err[@]} == 1 )) \
+    && [[ ${err[0]} == *": No such file or directory" ]]; then
+    return 1
+  fi
+  failed=1; return 1
 }
 # A cursor tree OmaCursor published has its marker file inside.
 ours_tree() { real_dir "$1" && real_file "$1/.omacursor-owned"; }
@@ -230,20 +259,26 @@ sudo_rule() {
 seen() {
   local p blind=0
   failed=0
+  # Each place is looked into only once it can be; one that can't is
+  # "blind" (or, for the sudo rules, answered by sudo's own list), so a
+  # look's own failure never stands in for "could not look".
   for p in "${named[@]}"; do
-    here "$p" && return 0
+    if can_look "${p%/*}"; then here "$p" && return 0
+    elif [[ ${p%/*} != "$R/etc/sudoers.d" ]]; then blind=1; fi
   done
   if ! can_look "$R/etc/sudoers.d"; then
     case $(sudo_rule) in yes) return 0 ;; unknown) blind=1 ;; esac
   fi
   for p in "${marked[@]}"; do
-    says "$conf_mark" "$p" && return 0
-    can_look "${p%/*}" || blind=1
+    if can_look "${p%/*}"; then says "$conf_mark" "$p" && return 0; else blind=1; fi
   done
   seen_omarchy && return 0
-  seen_in_theme "$icons/default" .omacursor-cursors-owned && return 0
-  can_look "$icons/default" || blind=1
-  seen_in_theme "$greeter/.icons/default" .omacursor-owned && return 0
+  if can_look "$icons/default"; then
+    seen_in_theme "$icons/default" .omacursor-cursors-owned && return 0
+  else blind=1; fi
+  if can_look "$greeter" && can_look "$greeter/.icons" && can_look "$greeter/.icons/default"; then
+    seen_in_theme "$greeter/.icons/default" .omacursor-owned && return 0
+  fi
   can_look "$greeter" || blind=1
   can_look "$greeter/.icons" || blind=1
   can_look "$greeter/.icons/default" || blind=1

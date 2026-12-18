@@ -151,7 +151,10 @@ terminal, where sudo can ask for your password.
 - **Every look proves it ran.** Each one names something that is always
   there (`/`, `/dev/null`) beside what it asks about; an answer without it
   means sudo refused or failed, and then the cleanup counts as still owed,
-  never as "nothing left".
+  never as "nothing left". The answer about the path must be explicit too:
+  "not there" only from a plain "No such file or directory", "ours" only
+  from a marker count above zero. Any other error means "don't know", and
+  nothing is removed on a "don't know".
 - **Install from a terminal asks for your password** when a cleanup is owed.
   The shell's start-up run never asks sudo for anything: it looks as you and
   prints the command to finish.
