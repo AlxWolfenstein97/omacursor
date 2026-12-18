@@ -292,6 +292,13 @@ else
     || bad "uninstall deletes foreign same-name hook"
 fi
 
+
+# Every message names the menu row by its real label.
+label=$(grep -oE '"label": "[^"]+"' "$here/lib/omacursor.py" | grep -v Extenders | head -1 | cut -d'"' -f4)
+stale=$(grep -rhoE 'Extenders (→|>) [A-Za-z]+( [A-Z][a-z]+)?' "$here" --include=*.sh --include=*.md --include=*.py --include=*.qml \
+  | sed -E 's/Extenders (→|>) //' | sort -u | grep -vxF "$label" || true)
+[[ -n $label && -z $stale ]] && pass "messages name the menu row \"$label\"" || bad "messages name the menu row \"$label\", not: ${stale//$'\n'/, }"
+
 if (( fail )); then
   echo "omacursor check: FAILED"
   exit 1
