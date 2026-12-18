@@ -94,11 +94,13 @@ longer story of the family.
   `~/.local/share/icons/Omarchy` folder, it's moved to
   `Omarchy-omacursor-prebak` and moved back by `omacursor revert`.
 - **Where the pointer theme is set:**
-  - `hyprctl setcursor`, once through Adwaita and then to the new slot, so
-    the change shows live;
-  - `XCURSOR_THEME` in `~/.config/hypr/omacursor-envs.lua`, loaded from
-    `~/.config/hypr/hyprland.lua` between `-- omacursor:start` markers;
-  - `XCURSOR_THEME` in `~/.config/environment.d/99-omacursor.conf`;
+  - `hyprctl setcursor` to the new slot, so the change shows live;
+  - `XCURSOR_THEME=Omarchy` (the stable link) in
+    `~/.config/hypr/omacursor-envs.lua`, loaded from
+    `~/.config/hypr/hyprland.lua` between `-- omacursor:start` markers, and
+    in `~/.config/environment.d/99-omacursor.conf`. These are written once and
+    left alone after that: Hyprland reloads its whole config when a file it
+    reads changes, and a reload drops the screen zoom;
   - `XCURSOR_THEME` and `XCURSOR_SIZE` in the user systemd and D-Bus
     environment;
   - GNOME's `cursor-theme` and `cursor-size` settings, for GTK apps.

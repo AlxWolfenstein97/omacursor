@@ -97,8 +97,11 @@ slot1=$(cat "$tmp/state/slot" 2>/dev/null || true)
 [[ -L $tmp/icons/Omarchy ]] && pass "stable Omarchy symlink" || bad "stable Omarchy symlink"
 [[ "$(cat "$tmp/state/current")" == "fixture" ]] && pass "state current" || bad "state current"
 grep -q 'omacursor-envs' "$tmp/.config/hypr/hyprland.lua" && pass "hypr require" || bad "hypr require"
-grep -q "$slot1" "$tmp/.config/hypr/omacursor-envs.lua" && pass "hypr envs slot" || bad "hypr envs slot"
-grep -q "$slot1" "$tmp/.config/environment.d/99-omacursor.conf" && pass "environment.d" || bad "environment.d"
+grep -q '"XCURSOR_THEME", "Omarchy"' "$tmp/.config/hypr/omacursor-envs.lua" && pass "hypr envs name the stable link" || bad "hypr envs name the stable link"
+grep -qx 'XCURSOR_THEME=Omarchy' "$tmp/.config/environment.d/99-omacursor.conf" && pass "environment.d names the stable link" || bad "environment.d names the stable link"
+# Hyprland reloads its config when a file it reads is written (resetting
+# the screen zoom), so later switches must leave both files untouched.
+hypr_before=$(stat -c '%i %Y' "$tmp/.config/hypr/omacursor-envs.lua" "$tmp/.config/hypr/hyprland.lua")
 
 if [[ -f $tmp/icons/$slot1/cursors/default ]]; then
   python3 - <<PY && pass "xcursor magic" || bad "xcursor magic"
@@ -116,6 +119,11 @@ fi
 if "$here/bin/omacursor" set fixture --quiet; then
   slot2=$(cat "$tmp/state/slot")
   [[ $slot1 != "$slot2" ]] && pass "slot flipped ($slot1 → $slot2)" || bad "slot flipped ($slot1 → $slot2)"
+  [[ $(stat -c '%i %Y' "$tmp/.config/hypr/omacursor-envs.lua" "$tmp/.config/hypr/hyprland.lua") == "$hypr_before" ]] \
+    && pass "a switch leaves Hyprland's config files untouched" \
+    || bad "a switch rewrote Hyprland's config files"
+  blanks=$(awk '/omacursor:end/{f=1;next} f&&/^[[:space:]]*$/{n++;next} f{exit} END{print n+0}' "$tmp/.config/hypr/hyprland.lua")
+  [[ $blanks -le 1 ]] && pass "no blank lines pile up after the block ($blanks)" || bad "blank lines pile up after the block ($blanks)"
 else
   bad "second set"
 fi
