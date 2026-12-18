@@ -87,6 +87,8 @@ longer story of the family.
 
 ### What it writes
 
+- **A link to `omacursor`** in `~/.local/bin`, so the commands below work as
+  written. Uninstall removes it.
 - **The recolored pointer**, built from the stock Adwaita cursor files that
   Omarchy already has (`adwaita-cursors`; nothing extra is installed), into
   `~/.local/share/icons/Omarchy-a` or `Omarchy-b`. Each apply writes the slot

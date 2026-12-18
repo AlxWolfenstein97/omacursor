@@ -16,6 +16,7 @@ for arg in "$@"; do
 done
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ $(readlink "$HOME/.local/bin/omacursor" 2>/dev/null) == "$here/bin/omacursor" ]] && rm -f "$HOME/.local/bin/omacursor"
 plugin_id="io.github.alxwolfenstein97.omacursor"
 hooks="$HOME/.config/omarchy/hooks/theme-set.d"
 state="$HOME/.local/state/omarchy/omacursor"

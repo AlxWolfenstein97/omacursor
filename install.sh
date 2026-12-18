@@ -391,5 +391,12 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin enable "$plugin_id" >/dev/null 2>&1 || true
 fi
 
-note "done — Appearance > Extenders > Pointer, or '$here/bin/omacursor switcher'"
+# The command on your PATH, as the README uses it. A omacursor link that isn't
+# ours is left alone.
+mkdir -p "$HOME/.local/bin"
+if [[ ! -e $HOME/.local/bin/omacursor || $(readlink "$HOME/.local/bin/omacursor") == "$here/bin/omacursor" ]]; then
+  ln -sfn "$here/bin/omacursor" "$HOME/.local/bin/omacursor"
+fi
+
+note "done — Appearance > Extenders > Pointer, or 'omacursor switcher'"
 exit 0
