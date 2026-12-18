@@ -15,7 +15,6 @@ import argparse
 import json
 import os
 import shutil
-import re
 import struct
 import subprocess
 import sys
@@ -495,22 +494,11 @@ def ensure_hypr_envs() -> None:
     if not hl.is_file():
         return
     content = hl.read_text(encoding="utf-8")
-    content = strip_hypr_block(content)
-    block = f"{HYPR_START}\nrequire(\"hypr.omacursor-envs\")\n{HYPR_END}\n\n"
-    anchor = re.search(r'^require\("hypr\.autostart"\)[^\n]*\n', content, re.M)
-    if anchor:
-        content = content[:anchor.end()] + block + content[anchor.end():]
-    else:
-        content = content.rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n"
-    write_if_changed(hl, content)
-
-
-def strip_hypr_block(content: str) -> str:
-    """Take OmaCursor's block out of hyprland.lua, with the blank lines after
-    it: OmaCursor up to 1.1.37 left one more there on every theme switch."""
-    pattern = re.compile(re.escape(HYPR_START) + r".*?" + re.escape(HYPR_END)
-                         + r"\n(?:[ \t]*\n)*", re.S)
-    return pattern.sub("", content)
+    # The blank lines after the block go with it: up to 1.1.37 one more was
+    # left there on every theme switch.
+    content = omakit.remove_marked_block(content, HYPR_START, HYPR_END)
+    block = f"{HYPR_START}\nrequire(\"hypr.omacursor-envs\")\n{HYPR_END}\n"
+    write_if_changed(hl, omakit.insert_after_autostart(content, block))
 
 
 def _drop_owned_file(path: Path) -> bool:
@@ -539,7 +527,7 @@ def remove_hypr_envs() -> None:
     if hl.is_file():
         content = hl.read_text(encoding="utf-8")
         if HYPR_START in content:
-            atomic_write(hl, strip_hypr_block(content))
+            atomic_write(hl, omakit.remove_marked_block(content, HYPR_START, HYPR_END))
 
 
 def force_reload_cursor(theme_name: str, size: int) -> None:
