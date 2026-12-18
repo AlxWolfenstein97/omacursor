@@ -234,3 +234,5 @@ colors of a real recolored cursor. CI runs it on every push.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+What was checked in the last audit, and how to check it again: [AUDIT.md](AUDIT.md).
