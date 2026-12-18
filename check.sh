@@ -198,6 +198,12 @@ fi
   | grep -Eq '\b(sudo|pkexec)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*[A-Za-z"$]' \
   && pass "no sudo or pkexec call outside lib/cleanup-legacy-sddm.sh" \
   || bad "sudo or pkexec is called outside lib/cleanup-legacy-sddm.sh"
+# And that script never hands a script to root: sudo runs single system
+# commands there, pkexec not at all.
+! grep -v '^[[:space:]]*#' "$here/lib/cleanup-legacy-sddm.sh" \
+  | grep -Eq '\bpkexec\b|\bsudo\b[^#]*\b(bash|sh|self|source)\b' \
+  && pass "the cleanup never runs a script as root" \
+  || bad "the cleanup hands a script to sudo or pkexec"
 
 
 # Revert/uninstall must only remove OmaCursor-owned files and icon trees.

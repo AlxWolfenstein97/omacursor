@@ -131,8 +131,12 @@ and wallpaper haven't changed: reopening with nothing changed takes about
 OmaCursor on Omarchy 4.5 could also theme the SDDM login screen. Omarchy 4.6
 uses greetd, so that's gone. One script, `lib/cleanup-legacy-sddm.sh`, clears
 away what an old OmaCursor left for SDDM: its sudo rule, root helper, log,
-SDDM config and system cursor folders. It's the only part of OmaCursor that
-runs as root.
+SDDM config and system cursor folders.
+
+No OmaCursor file ever runs as root. The script runs as you; each step that
+needs root is one system command (`test`, `grep`, `realpath`, `rm`, `mv`,
+`tee`, `rmdir`) handed to `sudo`, on one of the old paths, and only from a
+terminal, where sudo can ask for your password.
 
 - **It removes only what is OmaCursor's**: paths that carry its name, and
   shared files and folders only while they carry its marker. What it once
@@ -140,9 +144,13 @@ runs as root.
   place is free, and is never deleted.
 - **It looks again after removing**, and reports success only when nothing is
   left.
-- **Install tries it with `sudo -n`**, so it never waits for a password. If
-  that isn't allowed, it prints the command to finish in a terminal, and
-  tries again the next time the shell starts.
+- **It never touches a folder whose path has a link in it**, so nothing can
+  point it somewhere else.
+- **It believes root only while sudo answers**: before (`sudo -v`) and after
+  (`sudo -n true`). A refused password never counts as "nothing left".
+- **Install from a terminal asks for your password** when a cleanup is owed.
+  The shell's start-up run never asks sudo for anything: it looks as you and
+  prints the command to finish.
 - **The shell's start-up run tells you with a notification**, once per login,
   when a cleanup is still owed. Its **Remove it** button opens a terminal that
   finishes the cleanup and asks for your password there.

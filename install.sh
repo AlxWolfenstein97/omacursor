@@ -344,9 +344,10 @@ fi
 # ------------------------------------------------------------ old SDDM wiring
 # OmaCursor for Omarchy 4.5 could theme the SDDM login screen through a root
 # helper. lib/cleanup-legacy-sddm.sh retires what that left behind; it alone
-# names those paths, runs as root, and decides when its note is deleted (only
-# after root has confirmed that nothing is left). From here it tries sudo -n,
-# so it never waits; if that isn't allowed it prints the command to finish.
+# names those paths and decides when its note is deleted (only after root has
+# confirmed that nothing is left). It runs as you and hands single system
+# commands to sudo, only with --ask from a terminal; without that it only
+# looks, and prints the command to finish.
 legacy=("$here/lib/cleanup-legacy-sddm.sh" --retire "$state/sddm-linked")
 if [[ -n ${OMACURSOR_LEGACY_ROOT:-} ]]; then legacy+=(--root "$OMACURSOR_LEGACY_ROOT"); fi
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for lib/cleanup-legacy-sddm.sh and the two scripts that call it.
 # Everything runs on copies of the system paths under a temp folder (--root),
-# with stand-ins for sudo and pkexec first in PATH, so nothing here needs root
+# with a stand-in for sudo first in PATH, so nothing here needs root
 # or changes the real system.
 #
 #   tests/legacy-sddm.sh <plugin folder>
@@ -49,6 +49,10 @@ stock_index='[Icon Theme]
 Inherits=Adwaita'
 
 # A system that never had OmaCursor's SDDM wiring. $1 names its folder.
+# The removal on a test copy: a retire with a note of its own, so no earlier
+# stamp of root's answer carries over.
+removal() { rm -rf "$tmp/rm"; rc bash "$script" --retire "$tmp/rm/sddm-linked" --root "$r" 2>/dev/null; }
+
 new_root() {
   local r
   r=$(mktemp -d "$tmp/${1:-root}.XXXXXX")
@@ -91,7 +95,7 @@ old_wiring() {
 r=$(new_root)
 before=$(snapshot "$r")
 is "clean system: --check finds nothing" [ "$(rc bash "$script" --check --root "$r")" = 1 ]
-is "clean system: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "clean system: removal succeeds" [ "$(removal)" = 0 ]
 is "clean system: nothing is changed" [ "$(snapshot "$r")" = "$before" ]
 is "clean system: retire has nothing to do" [ "$(rc bash "$script" --retire "$tmp/note-clean" --root "$r")" = 0 ]
 is "clean system: retire writes no note" gone "$tmp/note-clean"
@@ -101,7 +105,7 @@ r=$(new_root)
 old_wiring "$r"
 i="$r/usr/share/icons"
 is "old wiring: --check sees it" [ "$(rc bash "$script" --check --root "$r")" = 0 ]
-is "old wiring: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "old wiring: removal succeeds" [ "$(removal)" = 0 ]
 is "old wiring: both sudo rules are gone" [ ! -e "$r/etc/sudoers.d/omacursor_sddm" -a ! -e "$r/etc/sudoers.d/omacursor-sddm" ]
 is "old wiring: the helper folder is gone" gone "$r/usr/local/lib/omacursor"
 is "old wiring: the log is gone" gone "$r/var/log/omacursor-sddm.log"
@@ -126,7 +130,7 @@ printf '[Icon Theme]\nName=Someone else\n' >"$i/Omarchy.omacursor-prebak/index.t
 printf 'Xcur theirs' >"$i/default/cursors.omacursor-prebak/left_ptr"
 printf 'Xcur theirs' >"$g/cursors.omacursor-prebak/left_ptr"
 printf '[Icon Theme]\nName=greeter before\n' >"$g/index.theme.omacursor-bak"
-is "set aside: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "set aside: removal succeeds" [ "$(removal)" = 0 ]
 is "set aside: the earlier Omarchy theme is back" has 'Someone else' "$i/Omarchy/index.theme"
 is "set aside: the earlier default cursors are back" has 'Xcur theirs' "$i/default/cursors/left_ptr"
 is "set aside: the greeter's earlier cursors are back" has 'Xcur theirs' "$g/cursors/left_ptr"
@@ -138,7 +142,7 @@ r=$(new_root)
 old_wiring "$r"
 i="$r/usr/share/icons"
 ln -s ../Adwaita/cursors "$i/default/cursors.omacursor-prebak"
-is "set-aside link: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "set-aside link: removal succeeds" [ "$(removal)" = 0 ]
 is "set-aside link: it is back, still the same link" [ "$(readlink "$i/default/cursors")" = ../Adwaita/cursors ]
 is "set-aside link: what it points at is not touched" has 'Xcur stock' "$i/Adwaita/cursors/left_ptr"
 
@@ -147,14 +151,14 @@ r=$(new_root)
 old_wiring "$r"
 i="$r/usr/share/icons"
 rm "$i/default/index.theme.omacursor-bak"
-is "no backup: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "no backup: removal succeeds" [ "$(removal)" = 0 ]
 is "no backup: the system index.theme is the stock one" [ "$(cat "$i/default/index.theme")" = "$stock_index" ]
 
 r=$(new_root)
 old_wiring "$r"
 i="$r/usr/share/icons"
 cp "$i/default/index.theme" "$i/default/index.theme.omacursor-bak"
-is "backup of its own file: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "backup of its own file: removal succeeds" [ "$(removal)" = 0 ]
 is "backup of its own file: not put back, stock instead" [ "$(cat "$i/default/index.theme")" = "$stock_index" ]
 
 # ------------------------------------- same names, not OmaCursor's: all survive
@@ -175,7 +179,7 @@ ln -s Omarchy/cursors "$i/Adwaita/cursors"
 mkdir "$i/Adwaita/cursors.omacursor-stock"
 before=$(snapshot "$r")
 is "not ours: --check finds nothing" [ "$(rc bash "$script" --check --root "$r")" = 1 ]
-is "not ours: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "not ours: removal succeeds" [ "$(removal)" = 0 ]
 is "not ours: nothing is changed" [ "$(snapshot "$r")" = "$before" ]
 
 # --------------------------------------------- ours and theirs side by side
@@ -196,7 +200,7 @@ printf 'Xcur theirs' >"$g/cursors/left_ptr"
 printf 'omacursor\n' >"$g/.omacursor-owned"
 rm -r "$i/Adwaita/cursors"
 ln -s /usr/share/icons/Omarchy/cursors "$i/Adwaita/cursors"
-is "mixed: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "mixed: removal succeeds" [ "$(removal)" = 0 ]
 is "mixed: the sudo rule is gone" gone "$r/etc/sudoers.d/omacursor_sddm"
 is "mixed: the marked SDDM config is gone" gone "$r/etc/sddm.conf.d/99-omacursor.conf"
 is "mixed: the unmarked greeter config stays" has 'my own greeter config' "$r/etc/sddm/omacursor-hyprland.lua"
@@ -218,7 +222,7 @@ printf 'omacursor\n' >"$r/elsewhere/default/cursors/.omacursor-owned"
 printf '# Managed by OmaCursor\n' >"$r/elsewhere/default/index.theme"
 ln -s ../../../elsewhere "$r/var/lib/sddm/.icons"
 before=$(snapshot "$r")
-is "linked .icons: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "linked .icons: removal succeeds" [ "$(removal)" = 0 ]
 is "linked .icons: what it points at is not touched" [ "$(snapshot "$r")" = "$before" ]
 
 r=$(new_root)
@@ -230,7 +234,7 @@ ln -s "$r/victim/file" "$g/index.theme"
 ln -s "$r/victim/tree" "$g/cursors"
 printf '[Icon Theme]\nName=greeter before\n' >"$g/index.theme.omacursor-bak"
 before=$(snapshot "$r")
-is "linked names: removal succeeds" [ "$(rc bash "$script" --root "$r")" = 0 ]
+is "linked names: removal succeeds" [ "$(removal)" = 0 ]
 is "linked names: links and what they point at are not touched" [ "$(snapshot "$r")" = "$before" ]
 
 # ------------------------------------------- a removal that cannot finish
@@ -239,7 +243,7 @@ old_wiring "$r"
 mkdir "$tmp/state-a"
 note="$tmp/state-a/sddm-linked"
 chmod a-w "$r/etc/sudoers.d"
-is "blocked: removal fails" [ "$(rc bash "$script" --root "$r")" = 1 ]
+is "blocked: removal fails" [ "$(removal)" = 1 ]
 is "blocked: the sudo rule is still there" [ -e "$r/etc/sudoers.d/omacursor_sddm" ]
 out=$(bash "$script" --retire "$note" --root "$r" 2>&1)
 code=$?
@@ -318,19 +322,28 @@ rm -rf "$r/usr/local/lib/omacursor" "$note" "${note%/*}/sddm-root-checked"
 # ------------------------------------------------ the real paths, without rights
 fake="$tmp/fake-bin"
 mkdir "$fake"
-for c in sudo pkexec; do
+for c in sudo; do
   printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s/elevate.log"\nexit 1\n' "$c" "$tmp" >"$fake/$c"
   chmod +x "$fake/$c"
 done
-is "no rights: removal refuses to run without root" [ "$(rc bash "$script")" = 2 ]
+is "no mode: refused" [ "$(rc bash "$script")" = 2 ]
 : >"$note"
 is "no rights: retire fails when sudo says no" [ "$(PATH="$fake:$PATH" rc bash "$script" --retire "$note")" = 1 ]
-is "no rights: it asked sudo without waiting" has 'sudo -n bash .*cleanup-legacy-sddm.sh' "$tmp/elevate.log"
+is "no rights: without --ask, sudo is never asked to run anything" [ "$(grep -vc -- '-n -l$' "$tmp/elevate.log" 2>/dev/null)" = 0 ]
 is "no rights: the note stays" [ -e "$note" ]
 out=$(PATH="$fake:$PATH" bash "$script" --retire "$note" --ask </dev/null 2>&1)
 code=$?
-is "no rights: retire --ask fails when the password is refused" [ "$code" = 1 ]
-is "no rights: --ask says why a password prompt may follow" within 'you may be asked for your password' "$out"
+is "no terminal: retire --ask fails" [ "$code" = 1 ]
+is "no terminal: --ask prints the command instead of asking" within "--retire $note --ask" "$out"
+is "no terminal: sudo is never asked to run anything" [ "$(grep -vc -- '-n -l$' "$tmp/elevate.log" 2>/dev/null)" = 0 ]
+if command -v script >/dev/null 2>&1; then
+  out=$(PATH="$fake:$PATH" script -qec "bash '$script' --retire '$note' --ask" /dev/null 2>&1)
+  is "terminal, password refused: --ask says why a password prompt may follow" within 'you may be asked for your password' "$out"
+  is "terminal, password refused: it stops at sudo -v" [ "$(grep -v -- '-n -l$' "$tmp/elevate.log")" = "sudo -v" ]
+  is "terminal, password refused: the note stays" [ -e "$note" ]
+  : >"$tmp/elevate.log"
+fi
+grep -q bash "$tmp/elevate.log" 2>/dev/null && bad "sudo or pkexec was asked to run a script"
 is "no rights: the note stays after --ask" [ -e "$note" ]
 bare="$tmp/bare-bin"
 mkdir "$bare"
@@ -455,7 +468,7 @@ is "uninstall: running it again finishes" [ "$(rc sandboxed bash "$plugin/uninst
 is "uninstall: the old wiring is gone" [ "$(rc bash "$script" --check --root "$r")" = 1 ]
 is "uninstall: the note is deleted" gone "$state/sddm-linked"
 is "uninstall: the plugin is removed" has 'plugin remove' "$tmp/calls.log"
-is "uninstall and install never reached sudo or pkexec here" [ "$(grep -vc -- '-n -l$' "$tmp/elevate.log")" = 2 ]
+is "uninstall and install never reached sudo or pkexec here" [ "$(grep -vc -- '-n -l$' "$tmp/elevate.log" 2>/dev/null)" = 0 ]
 
 r=$(new_root)
 mkdir -p "$r/var/lib/sddm/.icons/default/cursors"

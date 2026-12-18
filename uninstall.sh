@@ -173,8 +173,8 @@ gsettings set org.gnome.desktop.interface cursor-theme Adwaita >/dev/null 2>&1 |
 systemctl --user unset-environment XCURSOR_THEME >/dev/null 2>&1 || true
 
 # Old SDDM login-screen wiring from Omarchy 4.5. lib/cleanup-legacy-sddm.sh
-# retires it and may ask for your password; it alone names those paths, runs
-# as root, and decides when its note is deleted (only after root has confirmed
+# retires it and may ask for your password; it alone names those paths, hands
+# single system commands to sudo, and decides when its note is deleted (only after root has confirmed
 # that nothing is left). If it cannot finish, the note and the plugin's files
 # stay, so running this again can.
 legacy=("$here/lib/cleanup-legacy-sddm.sh" --retire "$state/sddm-linked" --ask)
