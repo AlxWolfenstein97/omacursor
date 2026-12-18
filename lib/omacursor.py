@@ -1032,14 +1032,6 @@ def cmd_preview(args: argparse.Namespace) -> int:
     return status
 
 
-def cmd_generate(args: argparse.Namespace) -> int:
-    if not args.theme:
-        return warm_previews()
-    dest = generate_cursor_theme(args.theme)
-    print(dest)
-    return 0
-
-
 STOCK_SLUGS = {"default", "adwaita", "stock"}
 
 
@@ -1169,10 +1161,6 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("current", help="Print the last applied OmaCursor theme slug").set_defaults(
         func=cmd_current
     )
-
-    generate = sub.add_parser("generate", help="Write Omarchy cursor theme, or warm all previews")
-    generate.add_argument("theme", nargs="?", help="Theme slug or display name")
-    generate.set_defaults(func=cmd_generate)
 
     preview = sub.add_parser("preview", help="Render mockup PNG(s)")
     preview.add_argument("theme", nargs="?", help="Theme slug; omit for all")
