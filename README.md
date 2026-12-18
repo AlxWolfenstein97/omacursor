@@ -4,6 +4,8 @@
 and white Adwaita. OmaCursor paints the pointer in your theme's colors and
 keeps it in step every time you switch themes, live, with no reboot.**
 
+Catppuccin-inspired: the colors follow [Catppuccin's cursors](https://github.com/catppuccin/cursors), and it works with every Omarchy theme.
+
 ![OmaCursor on Hackerman: the recolored pointer on an empty workspace](preview.png)
 
 ## Install
