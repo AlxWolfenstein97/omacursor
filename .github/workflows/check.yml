@@ -26,3 +26,7 @@ jobs:
           useradd -m tester
           chown -R tester "$GITHUB_WORKSPACE"
           su tester -c "export OMARCHY_PATH=/usr/share/omarchy PATH=/usr/share/omarchy/bin:\$PATH; bash '$GITHUB_WORKSPACE/check.sh'"
+      - name: Greeter cleanup as root
+        # Root, accounts and /var/lib in this throwaway container only; the
+        # script refuses to run anywhere else.
+        run: bash "$GITHUB_WORKSPACE/tests/greeter-e2e.sh"

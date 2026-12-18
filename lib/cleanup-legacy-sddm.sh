@@ -168,8 +168,12 @@ ours_theme() {
   ours_tree "$1" && return 0
   real_dir "$1" && says 'OmaCursor recolor|Managed by OmaCursor' "$1/index.theme"
 }
-del() { "${run[@]}" rm -rf -- "$@"; }
-put_back() { "${run[@]}" mv -T -- "$1" "$2"; }
+# A change that fails sets "broke": what is left may no longer carry
+# OmaCursor's marker, so the final look alone can't vouch for it, and the
+# note stays.
+broke=0
+del() { "${run[@]}" rm -rf -- "$@" || broke=1; }
+put_back() { "${run[@]}" mv -T -- "$1" "$2" || broke=1; }
 
 # /usr/share/icons/Omarchy: the cursor theme the helper published.
 seen_omarchy() {
@@ -221,7 +225,7 @@ clear_theme() {
     # A backup that is itself OmaCursor's file is no backup.
     if says "$theme_mark" "$d/index.theme"; then del "$d/index.theme"; fi
     if [[ $3 == stock ]] && ! here "$d/index.theme"; then
-      printf '[Icon Theme]\nInherits=Adwaita\n' | "${run[@]}" tee -- "$d/index.theme" >/dev/null
+      printf '[Icon Theme]\nInherits=Adwaita\n' | "${run[@]}" tee -- "$d/index.theme" >/dev/null || broke=1
     fi
   elif ! here "$d/index.theme" && real_file "$d/index.theme.omacursor-bak"; then
     put_back "$d/index.theme.omacursor-bak" "$d/index.theme"
@@ -297,11 +301,35 @@ remove() {
   clear_omarchy
   clear_theme "$icons/default" .omacursor-cursors-owned stock
   if seen_in_theme "$greeter/.icons/default" .omacursor-owned; then
-    clear_theme "$greeter/.icons/default" .omacursor-owned keep
-    # SDDM has no .icons of its own; the helper made these. Empty ones go.
-    if plain "$greeter/.icons"; then "${run[@]}" rmdir -- "$greeter/.icons/default" 2>/dev/null; fi
-    if plain "$greeter"; then "${run[@]}" rmdir -- "$greeter/.icons" 2>/dev/null; fi
+    # The old helper gave this tree to the greeter account, which can change
+    # it between a look and a change. So every look and change in it runs as
+    # that account: a folder swapped for a link then reaches nothing the
+    # greeter could not already touch. Without such an account it stays, and
+    # so does the note.
+    local saved=("${run[@]}")
+    if ! as_greeter; then broke=1
+    else
+      clear_theme "$greeter/.icons/default" .omacursor-owned keep
+      # SDDM has no .icons of its own; the helper made these. Empty ones go.
+      if plain "$greeter/.icons"; then "${run[@]}" rmdir -- "$greeter/.icons/default" 2>/dev/null; fi
+      if plain "$greeter"; then "${run[@]}" rmdir -- "$greeter/.icons" 2>/dev/null; fi
+    fi
+    run=("${saved[@]}")
   fi
+}
+
+# Switch $run to the account that owns the greeter's home ($greeter), by
+# number, so it works after that account is gone too. A test copy needs no
+# switch. Fails (and leaves $run alone) on a root-owned or unreadable home.
+as_greeter() {
+  (( copy )) && return 0
+  local out line lines=() uid gid
+  out=$("${run[@]}" env LC_ALL=C find / "$greeter" -maxdepth 0 -printf '%U %G %p\n' 2>/dev/null)
+  mapfile -t lines <<<"$out"
+  [[ ${lines[0]:-} == "0 0 /" && ${#lines[@]} == 2 ]] || { failed=1; return 1; }
+  read -r uid gid _ <<<"${lines[1]}"
+  [[ $uid =~ ^[0-9]+$ && $gid =~ ^[0-9]+$ ]] && (( uid > 0 )) || return 1
+  run=(sudo -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --)
 }
 
 # May this run use root? A test copy needs none. For real it takes --ask and
@@ -345,13 +373,14 @@ case $mode in
         printf 'omacursor: checking for and removing the old SDDM login-screen wiring needs root; you may be asked for your password (once: the answer is kept)\n'
       fi
       found=0
+      broke=0
       if as_root; then
         umask 022
         remove
         seen; found=$?
       fi
       as_you
-      if (( found == 1 )); then
+      if (( found == 1 && ! broke )); then
         touch -- "$checked" 2>/dev/null
         rm -f -- "$note"
         printf 'omacursor: the old SDDM login-screen wiring is gone\n'

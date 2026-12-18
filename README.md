@@ -155,6 +155,12 @@ terminal, where sudo can ask for your password.
   "not there" only from a plain "No such file or directory", "ours" only
   from a marker count above zero. Any other error means "don't know", and
   nothing is removed on a "don't know".
+- **The greeter's folder is cleaned as the greeter.** The old helper handed
+  `/var/lib/sddm/.icons` to the `sddm` account, which could swap a folder for
+  a link between a look and a change. So every look and change there runs
+  as the account that owns that home (`setpriv`, by number, so it works
+  after the account is gone). If root owns that home, the folder is left
+  alone. Any change that fails keeps the note.
 - **Install from a terminal asks for your password** when a cleanup is owed.
   The shell's start-up run never asks sudo for anything: it looks as you and
   prints the command to finish.
