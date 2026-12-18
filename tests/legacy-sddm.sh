@@ -344,6 +344,27 @@ if command -v script >/dev/null 2>&1; then
   : >"$tmp/elevate.log"
 fi
 grep -q bash "$tmp/elevate.log" 2>/dev/null && bad "sudo or pkexec was asked to run a script"
+
+# sudo takes the password but refuses some commands: what it refused must
+# not read as "not there". The stand-in runs the rest as you (the real
+# paths: nothing of the old wiring is on a test machine).
+if command -v script >/dev/null 2>&1; then
+  part="$tmp/partial-bin"
+  mkdir -p "$part"
+  printf '#!/bin/sh\n[ "$1" = -v ] && exit 0\n[ "$1" = -- ] && shift\ncase "$*" in *sudoers*) exit 1 ;; esac\nexec "$@"\n' >"$part/sudo"
+  chmod +x "$part/sudo"
+  : >"$note"
+  rm -f "${note%/*}/sddm-root-checked"
+  PATH="$part:$PATH" script -qec "bash '$script' --retire '$note' --ask" /dev/null >/dev/null 2>&1
+  is "sudo refuses some looks: the note stays" [ -e "$note" ]
+  is "sudo refuses some looks: root's answer is not kept" gone "${note%/*}/sddm-root-checked"
+  printf '#!/bin/sh\n[ "$1" = -v ] && exit 0\n[ "$1" = -- ] && shift\nexec "$@"\n' >"$part/sudo"
+  PATH="$part:$PATH" script -qec "bash '$script' --retire '$note' --ask" /dev/null >/dev/null 2>&1
+  is "sudo answers every look: the note is deleted" gone "$note"
+  is "sudo answers every look: root's answer is kept" [ -e "${note%/*}/sddm-root-checked" ]
+  rm -f "${note%/*}/sddm-root-checked"
+  : >"$note"
+fi
 is "no rights: the note stays after --ask" [ -e "$note" ]
 bare="$tmp/bare-bin"
 mkdir "$bare"

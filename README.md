@@ -146,8 +146,10 @@ terminal, where sudo can ask for your password.
   left.
 - **It never touches a folder whose path has a link in it**, so nothing can
   point it somewhere else.
-- **It believes root only while sudo answers**: before (`sudo -v`) and after
-  (`sudo -n true`). A refused password never counts as "nothing left".
+- **Every look proves it ran.** Each one names something that is always
+  there (`/`, `/dev/null`) beside what it asks about; an answer without it
+  means sudo refused or failed, and then the cleanup counts as still owed,
+  never as "nothing left".
 - **Install from a terminal asks for your password** when a cleanup is owed.
   The shell's start-up run never asks sudo for anything: it looks as you and
   prints the command to finish.
