@@ -18,6 +18,24 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=1; }
 real_omarchy="${OMARCHY_PATH:-/usr/share/omarchy}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Applying talks to the running session (pointer, GTK settings, the user
+# environment). Stand-ins keep this check off the desktop it runs on.
+mkdir -p "$tmp/session-bin"
+for c in hyprctl systemctl dbus-update-activation-environment omarchy-shell; do
+  printf '#!/bin/sh\nexit 0\n' >"$tmp/session-bin/$c"
+  chmod +x "$tmp/session-bin/$c"
+done
+# gsettings remembers the pointer name, so the check can see what was applied.
+cat >"$tmp/session-bin/gsettings" <<STUB
+#!/bin/sh
+[ "\$3" = cursor-theme ] || exit 0
+case \$1 in
+  get) cat "$tmp/session-cursor" 2>/dev/null ;;
+  set) printf "'%s'\n" "\$4" >"$tmp/session-cursor" ;;
+esac
+STUB
+chmod +x "$tmp/session-bin/gsettings"
+export PATH="$tmp/session-bin:$PATH"
 mkdir -p "$tmp/themes/fixture" "$tmp/icons" "$tmp/state" "$tmp/cache" \
   "$tmp/.config/omarchy/themes" "$tmp/.config/omarchy/extensions" \
   "$tmp/.config/hypr" "$tmp/.config/environment.d" \
@@ -119,6 +137,10 @@ fi
 if "$here/bin/omacursor" set fixture --quiet; then
   slot2=$(cat "$tmp/state/slot")
   [[ $slot1 == "$slot2" ]] && pass "same colors keep the live slot ($slot2)" || bad "same colors rebuilt ($slot1 → $slot2)"
+  # Something else put stock Adwaita back: the same colors re-apply the slot.
+  echo "'Adwaita'" >"$tmp/session-cursor"
+  "$here/bin/omacursor" set fixture --quiet
+  [[ $(cat "$tmp/session-cursor") == "'$slot2'" ]] && pass "same colors put the pointer back after Adwaita" || bad "pointer left on Adwaita"
   [[ $(stat -c '%i %Y' "$tmp/.config/hypr/omacursor-envs.lua" "$tmp/.config/hypr/hyprland.lua") == "$hypr_before" ]] \
     && pass "a switch leaves Hyprland's config files untouched" \
     || bad "a switch rewrote Hyprland's config files"

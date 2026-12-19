@@ -439,6 +439,19 @@ def generate_cursor_theme(slug: str, dest_name: str | None = None) -> Path:
     return dest
 
 
+def session_cursor_theme() -> str | None:
+    """The pointer theme GTK settings name now, or None when unknown."""
+    try:
+        result = subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", "cursor-theme"],
+            check=False, capture_output=True, text=True,
+        )
+    except OSError:
+        return None
+    value = (result.stdout or "").strip().strip("'")
+    return value or None
+
+
 def cursor_size() -> int:
     env = os.environ.get("XCURSOR_SIZE") or os.environ.get("HYPRCURSOR_SIZE")
     if env and env.isdigit():
@@ -1067,6 +1080,9 @@ def apply_slug(slug: str, quiet: bool = False) -> int:
         live = paths()["slot_file"].read_text().strip()
         if live and (slot_dir(live) / ".omacursor-colors").read_text() == stamp:
             atomic_write(paths()["state"] / "current", slug + "\n")
+            # Something else may have put another pointer in place since.
+            if session_cursor_theme() not in (live, None):
+                apply_cursor_theme(live, quiet=quiet)
             return 0
     except OSError:
         pass
