@@ -108,7 +108,8 @@ tells the longer story.
   `~/.local/share/icons/Omarchy-a` or `Omarchy-b`. New colors go into the
   slot that isn't in use, because Hyprland caches pointers by theme name:
   reusing one name would keep the old pixels until a reboot. A theme switch
-  that keeps the pointer's colors rebuilds and reloads nothing. A stable `Omarchy`
+  that keeps the pointer's colors rebuilds and reloads nothing (if something
+  else put a stock pointer back meanwhile, it re-points to the slot). A stable `Omarchy`
   symlink points at the active slot. If you already had a real
   `~/.local/share/icons/Omarchy` folder, it's moved to
   `Omarchy-omacursor-prebak` and moved back by `omacursor revert`.
