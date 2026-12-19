@@ -1048,15 +1048,34 @@ def cmd_set(args: argparse.Namespace) -> int:
     return rc
 
 
+def _colors_stamp(slug: str) -> str:
+    """What a built slot looks like: its two colors and the Adwaita it came from."""
+    palette = palette_from_theme(slug)
+    src = adwaita_source()
+    return f"{palette['fill']} {palette['outline']} {src} {src.stat().st_mtime_ns}\n"
+
+
 def apply_slug(slug: str, quiet: bool = False) -> int:
     if slug == "default":
         revert_cursor_theme(quiet=quiet)
         return 0
 
+    # Same colors already live (a theme switch that doesn't change the
+    # pointer, or a re-sync): nothing to rebuild or reload.
+    stamp = _colors_stamp(slug)
+    try:
+        live = paths()["slot_file"].read_text().strip()
+        if live and (slot_dir(live) / ".omacursor-colors").read_text() == stamp:
+            atomic_write(paths()["state"] / "current", slug + "\n")
+            return 0
+    except OSError:
+        pass
+
     # Write into the *inactive* slot so Hyprland keeps serving the live one,
     # then flip the name — same-name overwrites are cached until reboot.
     slot = next_slot()
     generate_cursor_theme(slug, dest_name=slot)
+    atomic_write(slot_dir(slot) / ".omacursor-colors", stamp)
     point_stable_symlink(slot)
     apply_cursor_theme(slot, quiet=quiet)
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.alxwolfenstein97.omacursor",
   "name": "OmaCursor",
-  "version": "1.1.47",
+  "version": "1.1.48",
   "author": "AlxWolfenstein97",
   "license": "MIT",
   "description": "Appearance → Extenders → Pointer: Catppuccin-inspired cursors that work with every Omarchy theme, recolored live on each switch.",

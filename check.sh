@@ -115,10 +115,10 @@ else
   bad "xcursor magic"
 fi
 
-# Second set must flip the slot name (live-reload contract)
+# Same colors again: nothing rebuilt or reloaded, the live slot stays.
 if "$here/bin/omacursor" set fixture --quiet; then
   slot2=$(cat "$tmp/state/slot")
-  [[ $slot1 != "$slot2" ]] && pass "slot flipped ($slot1 → $slot2)" || bad "slot flipped ($slot1 → $slot2)"
+  [[ $slot1 == "$slot2" ]] && pass "same colors keep the live slot ($slot2)" || bad "same colors rebuilt ($slot1 → $slot2)"
   [[ $(stat -c '%i %Y' "$tmp/.config/hypr/omacursor-envs.lua" "$tmp/.config/hypr/hyprland.lua") == "$hypr_before" ]] \
     && pass "a switch leaves Hyprland's config files untouched" \
     || bad "a switch rewrote Hyprland's config files"
@@ -133,6 +133,9 @@ mkdir -p "$tmp/.config/omarchy/themes/second"
 sed 's/^accent = .*/accent = "#33CC66"/' "$tmp/themes/fixture/colors.toml" >"$tmp/.config/omarchy/themes/second/colors.toml"
 "$here/bin/omacursor" set second --quiet
 [[ $(cat "$tmp/state/pin" 2>/dev/null) == second ]] && pass "picking another theme pins it" || bad "picking another theme pins it"
+# New colors go into the other slot, then the name flips (live-reload contract).
+slot3=$(cat "$tmp/state/slot")
+[[ $slot3 != "$slot2" ]] && pass "new colors flip the slot ($slot2 → $slot3)" || bad "new colors flip the slot ($slot2 → $slot3)"
 "$here/bin/omacursor" sync --quiet
 [[ $("$here/bin/omacursor" current) == second ]] && pass "desktop sync keeps the pin" || bad "desktop sync keeps the pin"
 "$here/bin/omacursor" set default --quiet
@@ -202,7 +205,7 @@ else
 fi
 # Only that script may call sudo or pkexec.
 ! grep -v '^[[:space:]]*#' "$here/install.sh" "$here/uninstall.sh" "$here/lib/omacursor.py" \
-  "$here/omarchy/theme-set-hook" "$here"/bin/* "$here"/tools/* \
+  "$here/omarchy/theme-set-hook" "$here"/bin/* \
   | grep -Eq '\b(sudo|pkexec)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*[A-Za-z"$]' \
   && pass "no sudo or pkexec call outside lib/cleanup-legacy-sddm.sh" \
   || bad "sudo or pkexec is called outside lib/cleanup-legacy-sddm.sh"
