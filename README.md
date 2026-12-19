@@ -54,6 +54,9 @@ Removing it puts the stock Adwaita pointer back first.
 
 ## Good to know
 
+- **Updating:** `omarchy plugin update` brings the newest version;
+  `omarchy update` doesn't update plugins. There's nothing to run after:
+  the shell reloads its plugins and OmaCursor picks up from there.
 Pointers are cached in a lot of places, so a few things lag behind a switch:
 
 - **Some apps keep the old pointer until you leave their window.** Move the
