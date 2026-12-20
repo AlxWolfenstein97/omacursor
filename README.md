@@ -241,6 +241,8 @@ against [catppuccin/cursors](https://github.com/catppuccin/cursors) (inside =
 accent, outline = base), the outline contrast of every stock theme, and the
 colors of a real recolored cursor. CI runs it on every push.
 
+A weekly job also compares the Catppuccin files those checks use with Catppuccin's current cursors (`tests/upstream.txt`), so a change on their side shows up on its own.
+
 ### Credits
 
 - [OMCP](https://github.com/btsouth/omarchy-omcp), the MCP desktop bridge,

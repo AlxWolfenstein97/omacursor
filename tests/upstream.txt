@@ -1,0 +1,5 @@
+# The Catppuccin files this plugin's checks compare against: repository,
+# path there, our copy (or, with no copy kept, the file's git blob id), and
+# how many note lines sit on top of our copy.
+# .github/workflows/upstream.yml compares them every week.
+cursors src/templates/svgs.tera 53bd608bbb635b414ef242d6a7cdfe9a563516c7
