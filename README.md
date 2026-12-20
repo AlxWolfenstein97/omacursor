@@ -1,6 +1,6 @@
 # OmaCursor
 
-**Omarchy themes almost everything, but the mouse pointer stays plain black
+**Omarchy themes most of the desktop, but the mouse pointer stays plain black
 and white Adwaita. OmaCursor paints the pointer in your theme's colors and
 keeps it in step every time you switch themes, live, with no reboot.**
 
