@@ -31,7 +31,8 @@ to install them too. Then it paints the pointer for your current theme. Add
   same image picker as Theme and Background, with one picture per installed
   theme showing every pointer shape in that theme's colors.
 - **Mix themes.** Pick a different theme there than your desktop's, and the
-  pointer keeps it when you change the desktop theme. Pick your desktop's own
+  pointer keeps it when you change the desktop theme: one whose colors stand
+  out more against your wallpapers, say. Pick your desktop's own
   theme again to follow it once more.
 - **Go back to stock** with the **Default** picture at the start of the
   picker.
