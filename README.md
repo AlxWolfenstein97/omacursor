@@ -60,6 +60,9 @@ Removing it puts the stock Adwaita pointer back first.
   (in the terminal and as a notification) when OmaCursor or my other plugins
   have a newer version. It only looks, from a post-update hook at
   `~/.config/omarchy/hooks/post-update.d/io.github.alxwolfenstein97.omacursor-update-notice`.
+  `install.sh` asks first (`--yes` counts as yes); the quiet start-up never
+  turns it on by itself, and it leaves alone any hook of that name it didn't
+  write.
   After updating there's nothing to run: the shell reloads its plugins and
   OmaCursor picks up from there.
 Pointers are cached in a lot of places, so a few things lag behind a switch:
