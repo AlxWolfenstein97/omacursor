@@ -249,8 +249,6 @@ A weekly job also compares the Catppuccin files those checks use with Catppuccin
 
 ### Credits
 
-- [OMCP](https://github.com/btsouth/omarchy-omcp), the MCP desktop bridge,
-  helped take the Hackerman screenshot.
 - GNOME's Adwaita cursors: the shapes.
 - [Omarchy](https://omarchy.org/): the theme pipeline, image picker and
   `theme-set` hooks.
