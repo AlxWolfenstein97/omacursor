@@ -1127,8 +1127,9 @@ def cmd_follow(args: argparse.Namespace) -> int:
 
 
 def cmd_revert(args: argparse.Namespace) -> int:
-    omakit.clear_pin(paths()["state"])
+    """The Default tile as a command: it holds through theme switches."""
     revert_cursor_theme(quiet=args.quiet)
+    omakit.record_pick(paths()["state"], "default", None)
     return 0
 
 

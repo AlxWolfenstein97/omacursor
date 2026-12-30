@@ -48,7 +48,7 @@ the theme's colors stands out most instead.
 
 | You want to | Do this |
 |-------------|---------|
-| Put the stock pointer back | Pick **Default** in the picker, or run `omacursor revert` |
+| Put the stock pointer back | Pick **Default** in the picker, or run `omacursor revert`. It stays stock through theme switches; `omacursor follow` turns it on again |
 | Remove OmaCursor completely | `~/.config/omarchy/plugins/io.github.alxwolfenstein97.omacursor/uninstall.sh --yes` |
 
 Removing it puts the stock Adwaita pointer back first.
@@ -63,8 +63,8 @@ Removing it puts the stock Adwaita pointer back first.
   `install.sh` asks first (`--yes` counts as yes); the quiet start-up never
   turns it on by itself, and it leaves alone any hook of that name it didn't
   write.
-  After updating there's nothing to run: the shell reloads its plugins and
-  OmaCursor picks up from there.
+  After updating there's nothing to run: the next theme switch uses the new
+  version, and the menu entry and hook refresh at your next login.
 Pointers are cached in a lot of places, so a few things lag behind a switch:
 
 - **Some apps keep the old pointer until you leave their window.** Move the
@@ -233,7 +233,7 @@ omacursor list                 # themes with a colors.toml
 omacursor set tokyo-night      # build and apply; pins unless it's the desktop's theme
 omacursor follow               # stop pinning, follow the desktop
 omacursor sync                 # apply the pin, or the desktop's theme
-omacursor revert               # back to stock Adwaita, unpinned
+omacursor revert               # back to stock Adwaita, until follow or a pick
 omacursor preview              # draw every picture
 omacursor switcher             # open the picker, print the chosen theme
 omacursor current              # the theme last applied

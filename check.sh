@@ -245,6 +245,13 @@ fi
   && pass "revert removes owned environment.d" || bad "revert leaves owned environment.d"
 [[ ! -e $tmp/.config/hypr/omacursor-envs.lua ]] \
   && pass "revert removes owned hypr envs" || bad "revert leaves owned hypr envs"
+"$here/bin/omacursor-sync" --quiet
+[[ ! -L $tmp/icons/Omarchy && ! -e $tmp/state/slot ]] \
+  && pass "revert holds through a theme switch" || bad "a theme switch undid revert"
+"$here/bin/omacursor" follow --quiet
+[[ -L $tmp/icons/Omarchy && $("$here/bin/omacursor" current) == fixture ]] \
+  && pass "follow turns it on again" || bad "follow left it off"
+"$here/bin/omacursor" revert --quiet
 
 printf 'XCURSOR_THEME=Adwaita\n' >"$tmp/.config/environment.d/99-omacursor.conf"
 mkdir -p "$tmp/icons/Omarchy"
