@@ -127,7 +127,11 @@ tells the longer story.
     reads changes, and a reload drops the screen zoom;
   - `XCURSOR_THEME` and `XCURSOR_SIZE` in the user systemd and D-Bus
     environment;
-  - GNOME's `cursor-theme` and `cursor-size` settings, for GTK apps.
+  - GNOME's `cursor-theme` and `cursor-size` settings, for GTK apps;
+  - one line, `gtk-cursor-theme-name=Omarchy`, in `settings.ini` of
+    `~/.config/gtk-3.0` and `~/.config/gtk-4.0`, for X11 programs such as
+    Steam, which ask GTK first. Nothing else in those files is touched, and
+    `omacursor revert` puts back what the line said before.
 - **The Appearance menu entry**, between `// omacursor:start` markers. Install
   keeps the Extenders in one order (`Boot Menu`, `Console`, `OBS Studio`, `Office`, `Game Overlay`,
   `Pointer`; [Chroma's README](https://github.com/AlxWolfenstein97/chroma#the-extenders-menu) says why) under a shared lock, and removes leftover rows of siblings

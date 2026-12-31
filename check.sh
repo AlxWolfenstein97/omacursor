@@ -39,7 +39,11 @@ export PATH="$tmp/session-bin:$PATH"
 mkdir -p "$tmp/themes/fixture" "$tmp/icons" "$tmp/state" "$tmp/cache" \
   "$tmp/.config/omarchy/themes" "$tmp/.config/omarchy/extensions" \
   "$tmp/.config/hypr" "$tmp/.config/environment.d" \
-  "$tmp/.local/state/omarchy/current"
+  "$tmp/.config/gtk-3.0" "$tmp/.local/state/omarchy/current"
+# GTK 3 has a file with the user's own pointer in it; GTK 4 has none yet.
+gtk3="$tmp/.config/gtk-3.0/settings.ini" gtk4="$tmp/.config/gtk-4.0/settings.ini"
+printf '# chroma:managed\n[Settings]\ngtk-theme-name=mine\ngtk-cursor-theme-name = Bibata\n\n[Other]\ngtk-cursor-theme-name=x\n' >"$gtk3"
+cp "$gtk3" "$tmp/gtk3.before"
 
 mkdir -p "$tmp/adwaita/cursors"
 for name in default pointer text progress; do
@@ -117,6 +121,12 @@ slot1=$(cat "$tmp/state/slot" 2>/dev/null || true)
 grep -q 'omacursor-envs' "$tmp/.config/hypr/hyprland.lua" && pass "hypr require" || bad "hypr require"
 grep -q '"XCURSOR_THEME", "Omarchy"' "$tmp/.config/hypr/omacursor-envs.lua" && pass "hypr envs name the stable link" || bad "hypr envs name the stable link"
 grep -qx 'XCURSOR_THEME=Omarchy' "$tmp/.config/environment.d/99-omacursor.conf" && pass "environment.d names the stable link" || bad "environment.d names the stable link"
+# X11 programs such as Steam take the pointer from GTK's settings.ini.
+[[ $(<"$gtk3") == $'# chroma:managed\n[Settings]\ngtk-theme-name=mine\ngtk-cursor-theme-name=Omarchy\n\n[Other]\ngtk-cursor-theme-name=x' ]] \
+  && pass "GTK 3 names the pointer, the rest of the file stays" || bad "GTK 3 settings.ini: $(<"$gtk3")"
+[[ $(cat "$gtk4" 2>/dev/null) == $'[Settings]\ngtk-cursor-theme-name=Omarchy' ]] \
+  && pass "GTK 4 names the pointer in a new file" || bad "GTK 4 settings.ini"
+gtk_before=$(stat -c '%i %Y' "$gtk3" "$gtk4")
 # Hyprland reloads its config when a file it reads is written (resetting
 # the screen zoom), so later switches must leave both files untouched.
 hypr_before=$(stat -c '%i %Y' "$tmp/.config/hypr/omacursor-envs.lua" "$tmp/.config/hypr/hyprland.lua")
@@ -144,6 +154,12 @@ if "$here/bin/omacursor" set fixture --quiet; then
   [[ $(stat -c '%i %Y' "$tmp/.config/hypr/omacursor-envs.lua" "$tmp/.config/hypr/hyprland.lua") == "$hypr_before" ]] \
     && pass "a switch leaves Hyprland's config files untouched" \
     || bad "a switch rewrote Hyprland's config files"
+  [[ $(stat -c '%i %Y' "$gtk3" "$gtk4") == "$gtk_before" ]] \
+    && pass "a switch leaves GTK's settings.ini untouched" || bad "a switch rewrote GTK's settings.ini"
+  # An install from before this line existed gets it without a color change.
+  sed -i '/^gtk-cursor-theme-name=Omarchy/d' "$gtk4"
+  "$here/bin/omacursor" set fixture --quiet
+  grep -qx 'gtk-cursor-theme-name=Omarchy' "$gtk4" && pass "same colors still add the GTK line" || bad "same colors skip the GTK line"
   blanks=$(awk '/omacursor:end/{f=1;next} f&&/^[[:space:]]*$/{n++;next} f{exit} END{print n+0}' "$tmp/.config/hypr/hyprland.lua")
   [[ $blanks -le 1 ]] && pass "no blank lines pile up after the block ($blanks)" || bad "blank lines pile up after the block ($blanks)"
 else
@@ -245,6 +261,10 @@ fi
   && pass "revert removes owned environment.d" || bad "revert leaves owned environment.d"
 [[ ! -e $tmp/.config/hypr/omacursor-envs.lua ]] \
   && pass "revert removes owned hypr envs" || bad "revert leaves owned hypr envs"
+[[ $(<"$gtk3") == "$(sed 's/ = Bibata/=Bibata/' "$tmp/gtk3.before")" ]] \
+  && pass "revert puts the user's own GTK pointer back" || bad "revert: GTK 3 settings.ini: $(<"$gtk3")"
+[[ ! -e $gtk4 && ! -e $tmp/state/gtk-cursor-prior.json ]] \
+  && pass "revert removes the GTK file it made" || bad "revert left GTK 4 settings.ini"
 "$here/bin/omacursor-sync" --quiet
 [[ ! -L $tmp/icons/Omarchy && ! -e $tmp/state/slot ]] \
   && pass "revert holds through a theme switch" || bad "a theme switch undid revert"
@@ -267,7 +287,10 @@ printf '[Icon Theme]\nName=User Omarchy\n' >"$tmp/icons/Omarchy/index.theme"
 # Simulate a user replacing the generated env file after install.
 printf 'XCURSOR_THEME=Adwaita\n' >"$tmp/.config/environment.d/99-omacursor.conf"
 
+# And picking another pointer for GTK by hand.
+sed -i 's/^gtk-cursor-theme-name=Omarchy/gtk-cursor-theme-name=Later/' "$gtk3"
 "$here/bin/omacursor" revert --quiet
+grep -qx 'gtk-cursor-theme-name=Later' "$gtk3" && pass "revert keeps a GTK pointer chosen since" || bad "revert undid a GTK pointer chosen since"
 [[ -f $tmp/.config/environment.d/99-omacursor.conf ]] \
   && pass "revert keeps unowned environment.d" \
   || bad "revert deletes unowned environment.d"

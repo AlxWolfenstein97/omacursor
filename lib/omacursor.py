@@ -86,6 +86,7 @@ ImageFont = _PilProxy("ImageFont")
 PLUGIN_ID = "io.github.alxwolfenstein97.omacursor"
 # Stable public name (symlink → active slot).
 CURSOR_THEME_NAME = "Omarchy"
+GTK_CURSOR_KEY = "gtk-cursor-theme-name"
 SLOT_A = "Omarchy-a"
 SLOT_B = "Omarchy-b"
 SLOTS = (SLOT_A, SLOT_B)
@@ -136,6 +137,9 @@ def paths() -> dict[str, Path]:
         "hyprland": h / ".config/hypr/hyprland.lua",
         "hypr_envs": h / ".config/hypr/omacursor-envs.lua",
         "env_d": h / ".config/environment.d/99-omacursor.conf",
+        "gtk3_ini": h / ".config/gtk-3.0/settings.ini",
+        "gtk4_ini": h / ".config/gtk-4.0/settings.ini",
+        "gtk_prior": state / "gtk-cursor-prior.json",
     }
 
 
@@ -514,6 +518,95 @@ def ensure_hypr_envs() -> None:
     write_if_changed(hl, omakit.insert_after_autostart(content, block))
 
 
+def _ini_cursor(lines: list[str]) -> tuple[int | None, int | None]:
+    """Where [Settings] starts, and its cursor-theme line (the last one wins)."""
+    header = found = None
+    inside = False
+    for i, line in enumerate(lines):
+        bare = line.strip()
+        if bare.startswith("["):
+            inside = bare == "[Settings]"
+            if inside and header is None:
+                header = i
+        elif inside and bare.split("=", 1)[0].strip() == GTK_CURSOR_KEY and "=" in bare:
+            found = i
+    return header, found
+
+
+def _read_gtk_prior() -> dict[str, Any]:
+    try:
+        data = json.loads(paths()["gtk_prior"].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def ensure_gtk_ini() -> None:
+    """Name the stable link in GTK's settings.ini too.
+
+    X11 programs have no gsettings to ask, so GTK reads this file. Steam is
+    one: its Chromium window asks GTK first and XCURSOR_THEME second, and
+    showed Adwaita. Only the one cursor line is touched (Chroma and others
+    share the file), and what it said before is kept for revert."""
+    p = paths()
+    prior = _read_gtk_prior()
+    for key in ("gtk3_ini", "gtk4_ini"):
+        path = p[key]
+        existed = path.exists()
+        try:
+            text = path.read_text(encoding="utf-8") if existed else ""
+        except (OSError, UnicodeDecodeError):
+            continue
+        lines = text.splitlines()
+        header, found = _ini_cursor(lines)
+        value = lines[found].split("=", 1)[1].strip() if found is not None else None
+        if value == CURSOR_THEME_NAME:
+            continue
+        ours = f"{GTK_CURSOR_KEY}={CURSOR_THEME_NAME}"
+        if found is not None:
+            lines[found] = ours
+        elif header is not None:
+            lines.insert(header + 1, ours)
+        else:
+            lines += ["[Settings]", ours]
+        # A file we made and someone emptied since is still ours to remove.
+        made = not existed or (value is None and bool(prior.get(key, {}).get("made")))
+        prior[key] = {"made": made, "value": value}
+        try:
+            atomic_write(p["gtk_prior"], json.dumps(prior) + "\n")
+            atomic_write(path, "\n".join(lines) + "\n")
+        except OSError:
+            continue
+
+
+def restore_gtk_ini() -> None:
+    """Put the cursor line back as it was; leave one changed since alone."""
+    p = paths()
+    prior = _read_gtk_prior()
+    for key in ("gtk3_ini", "gtk4_ini"):
+        path = p[key]
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        _, found = _ini_cursor(lines)
+        if found is None or lines[found].split("=", 1)[1].strip() != CURSOR_THEME_NAME:
+            continue
+        was = prior.get(key) or {}
+        if was.get("value"):
+            lines[found] = f"{GTK_CURSOR_KEY}={was['value']}"
+        else:
+            del lines[found]
+        try:
+            if was.get("made") and all(l.strip() in ("", "[Settings]") for l in lines):
+                path.unlink()
+            else:
+                atomic_write(path, "\n".join(lines) + "\n")
+        except OSError:
+            continue
+    p["gtk_prior"].unlink(missing_ok=True)
+
+
 def _drop_owned_file(path: Path) -> bool:
     """Remove only a file OmaCursor generated; leave user replacements alone."""
     if not path.is_file():
@@ -552,6 +645,7 @@ def force_reload_cursor(theme_name: str, size: int) -> None:
 def apply_cursor_theme(theme_name: str, quiet: bool = False) -> None:
     size = cursor_size()
     ensure_hypr_envs()
+    ensure_gtk_ini()
     force_reload_cursor(theme_name, size)
 
     # New programs get the stable name; GTK below gets the slot's, since the
@@ -590,6 +684,7 @@ def _remove_owned_theme_dir(path: Path) -> None:
 
 def revert_cursor_theme(quiet: bool = False) -> None:
     remove_hypr_envs()
+    restore_gtk_ini()
     icons = paths()["icons"]
     for name in (*SLOTS, CURSOR_THEME_NAME):
         _remove_owned_theme_dir(icons / name)
@@ -1080,6 +1175,7 @@ def apply_slug(slug: str, quiet: bool = False) -> int:
         live = paths()["slot_file"].read_text().strip()
         if live and (slot_dir(live) / ".omacursor-colors").read_text() == stamp:
             atomic_write(paths()["state"] / "current", slug + "\n")
+            ensure_gtk_ini()
             # Something else may have put another pointer in place since.
             if session_cursor_theme() not in (live, None):
                 apply_cursor_theme(live, quiet=quiet)
